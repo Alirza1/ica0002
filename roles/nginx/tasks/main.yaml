@@ -2,3 +2,15 @@
   ansible.builtin.apt:
     name: nginx
     state: present
+
+- name: Nginx Configuration
+  ansible.builtin.copy:
+    src: default
+    dest: /etc/nginx/sites-enabled/default
+  notify: Restart Nginx
+
+- name: Nginx service
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

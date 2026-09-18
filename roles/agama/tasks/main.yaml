@@ -1,0 +1,24 @@
+- name: Create agama user
+  ansible.builtin.user:
+    name: agama
+    state: present
+
+- name: Create agama directory
+  ansible.builtin.file:
+    path: /opt/agama
+    state: directory
+    owner: agama
+    group: agama
+
+- name: Install AGAMA dependencies
+  ansible.builtin.apt:
+    name: python3-flask-sqlalchemy
+    state: present
+
+- name: Download AGAMA application
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/hudolejev/agama/main/agama.py
+    dest: /opt/agama/agama.py
+    owner: agama
+    group: agama
+    mode: '0644'
