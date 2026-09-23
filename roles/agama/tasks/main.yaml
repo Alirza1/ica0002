@@ -12,7 +12,9 @@
 
 - name: Install AGAMA dependencies
   ansible.builtin.apt:
-    name: python3-flask-sqlalchemy
+    name:
+      - python3-flask-sqlalchemy
+      - python3-pymysql
     state: present
 
 - name: Download AGAMA application
