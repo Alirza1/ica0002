@@ -1,0 +1,19 @@
+options {
+    directory "/var/cache/bind";
+
+    forwarders {
+{% for forwarder in dns_forwarders %}
+        {{ forwarder }};
+{% endfor %}
+    };
+
+    allow-query {
+{% for network in dns_allowed_networks %}
+        {{ network }};
+{% endfor %}
+    };
+
+    dnssec-validation auto;
+
+    listen-on-v6 { any; };
+};

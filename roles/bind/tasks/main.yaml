@@ -1,0 +1,28 @@
+- name: Install Bind9
+  ansible.builtin.apt:
+    name: bind9
+    state: present
+
+- name: Configure Bind9 options
+  ansible.builtin.template:
+    src: named.conf.options.j2
+    dest: /etc/bind/named.conf.options
+  notify: Restart Bind9
+
+- name: Configure Bind9 local zones
+  ansible.builtin.template:
+    src: named.conf.local.j2
+    dest: /etc/bind/named.conf.local
+  notify: Restart Bind9
+
+- name: Configure master DNS zone
+  ansible.builtin.template:
+    src: db.zone.j2
+    dest: "/var/cache/bind/db.{{ startup_name }}"
+  notify: Restart Bind9
+
+- name: Bind9 service
+  ansible.builtin.service:
+    name: bind9
+    state: started
+    enabled: true
