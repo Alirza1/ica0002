@@ -28,13 +28,14 @@
 - name: Update APT cache
   ansible.builtin.apt:
     cache_valid_time: 86400
-- name: Disable systemd-resolved
-  ansible.builtin.service:
-    name: systemd-resolved
-    state: stopped
-    enabled: false
 
-- name: Configure DNS resolver
-  ansible.builtin.template:
-    src: resolv.conf.j2
-    dest: /etc/resolv.conf
+- name: Install Prometheus Node Exporter
+  ansible.builtin.apt:
+    name: prometheus-node-exporter
+    state: present
+
+- name: Prometheus Node Exporter service
+  ansible.builtin.service:
+    name: prometheus-node-exporter
+    state: started
+    enabled: true

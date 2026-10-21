@@ -5,6 +5,22 @@
   roles:
     - init
 
+- name: DNS servers
+  hosts: dns_servers
+  roles:
+    - bind
+
+- name: Configure DNS clients
+  hosts: all
+  roles:
+    - resolver
+
+- name: Prometheus servers
+  hosts: prometheus_servers
+  roles:
+    - prometheus
+    - nginx
+
 - name: Database servers
   hosts: db_servers
   roles:
@@ -12,13 +28,7 @@
 
 - name: Web servers
   hosts: web_servers
-  become: true
   roles:
     - agama
     - uwsgi
     - nginx
-
-- name: DNS servers
-  hosts: dns_servers
-  roles:
-    - bind

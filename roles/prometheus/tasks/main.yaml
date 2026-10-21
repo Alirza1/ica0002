@@ -1,0 +1,22 @@
+- name: Install Prometheus
+  ansible.builtin.apt:
+    name: prometheus
+    state: present
+
+- name: Configure Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+  notify: Restart Prometheus
+
+- name: Configure Prometheus service options
+  ansible.builtin.template:
+    src: prometheus.default.j2
+    dest: /etc/default/prometheus
+  notify: Restart Prometheus
+
+- name: Prometheus service
+  ansible.builtin.service:
+    name: prometheus
+    state: started
+    enabled: true
