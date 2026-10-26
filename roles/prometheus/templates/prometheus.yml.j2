@@ -11,6 +11,21 @@ scrape_configs:
   - job_name: 'node'
     static_configs:
       - targets:
+
+  - job_name: 'mysql'
+    static_configs:
+      - targets:
+          - 'Alirza1-2:9104'
+  - job_name: 'bind'
+    static_configs:
+      - targets:
+          - 'Alirza1-2:9119'
 {% for host in groups['all'] %}
           - '{{ host }}:9100'
+{% endfor %}
+  - job_name: 'nginx'
+    static_configs:
+      - targets:
+{% for host in groups['all'] %}
+          - '{{ host }}:9113'
 {% endfor %}

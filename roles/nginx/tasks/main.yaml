@@ -14,3 +14,20 @@
     name: nginx
     state: started
     enabled: true
+
+- name: Install Nginx exporter
+  ansible.builtin.apt:
+    name: prometheus-nginx-exporter
+    state: present
+
+- name: Nginx exporter service
+  ansible.builtin.service:
+    name: prometheus-nginx-exporter
+    state: started
+    enabled: true
+
+- name: Configure Nginx exporter
+  ansible.builtin.template:
+    src: prometheus-nginx-exporter.j2
+    dest: /etc/default/prometheus-nginx-exporter
+  notify: Restart Nginx exporter

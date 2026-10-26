@@ -1,0 +1,82 @@
+- name: Add Grafana APT key
+  ansible.builtin.apt_key:
+    url: https://apt.grafana.com/gpg.key
+    state: present
+
+- name: Add Grafana APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+
+- name: Install Grafana
+  ansible.builtin.apt:
+    name: grafana
+    state: present
+    update_cache: true
+
+- name: Grafana service
+  ansible.builtin.service:
+    name: grafana-server
+    state: started
+    enabled: true
+
+- name: Configure Grafana
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+  notify: Restart Grafana
+
+- name: Create Grafana dashboard directory
+  ansible.builtin.file:
+    path: /var/lib/grafana/dashboards
+    state: directory
+    owner: grafana
+    group: grafana
+    mode: '0755'
+
+- name: Provision Prometheus datasource
+  ansible.builtin.template:
+    src: provisioning/datasources/prometheus.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/prometheus.yaml
+    owner: root
+    group: grafana
+    mode: '0640'
+  notify: Restart Grafana
+
+- name: Provision dashboards
+  ansible.builtin.template:
+    src: provisioning/dashboards/main.yaml.j2
+    dest: /etc/grafana/provisioning/dashboards/main.yaml
+    owner: root
+    group: grafana
+    mode: '0640'
+  notify: Restart Grafana
+
+- name: Copy Main dashboard
+  ansible.builtin.copy:
+    src: main.json
+    dest: /var/lib/grafana/dashboards/main.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: Restart Grafana
+
+- name: Create Grafana user
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/admin/users
+    method: POST
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: "{{ grafana_user }}"
+      login: "{{ grafana_user }}"
+      password: "{{ grafana_user_password }}"
+      OrgId: 1
+    status_code:
+      - 200
+      - 409
+      - 412
+  no_log: true

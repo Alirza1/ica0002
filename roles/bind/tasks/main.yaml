@@ -26,3 +26,14 @@
     name: bind9
     state: started
     enabled: true
+
+- name: Install Bind exporter
+  ansible.builtin.apt:
+    name: prometheus-bind-exporter
+    state: present
+
+- name: Bind exporter service
+  ansible.builtin.service:
+    name: prometheus-bind-exporter
+    state: started
+    enabled: true

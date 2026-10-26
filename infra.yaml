@@ -32,3 +32,9 @@
     - agama
     - uwsgi
     - nginx
+
+- name: Grafana servers
+  hosts: grafana_servers
+  roles:
+    - grafana
+    - nginx
