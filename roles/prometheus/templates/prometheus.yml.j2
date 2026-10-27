@@ -29,3 +29,16 @@ scrape_configs:
 {% for host in groups['all'] %}
           - '{{ host }}:9113'
 {% endfor %}
+  - job_name: 'alloy'
+    static_configs:
+      - targets:
+{% for host in groups['all'] %}
+          - '{{ host }}:12345'
+{% endfor %}
+
+  - job_name: 'loki'
+    static_configs:
+      - targets:
+{% for host in groups['loki_servers'] %}
+          - '{{ host }}:3100'
+{% endfor %}

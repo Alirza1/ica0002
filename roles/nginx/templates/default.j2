@@ -1,9 +1,11 @@
+log_format agama '$status $request_time';
 server {
     listen 80 default_server;
     server_name _;
 
 {% if inventory_hostname in groups['web_servers'] %}
     location / {
+        access_log /var/log/nginx/agama.log agama;
         uwsgi_pass 127.0.0.1:5000;
         include uwsgi_params;
     }

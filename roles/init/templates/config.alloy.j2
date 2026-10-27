@@ -1,0 +1,64 @@
+loki.source.file "syslog" {
+  targets = [
+    {
+      __path__ = "/var/log/syslog",
+      job      = "syslog",
+      instance = "{{ inventory_hostname }}",
+    },
+  ]
+
+  forward_to = [loki.write.local.receiver]
+}
+
+{% if 'web_servers' in group_names or 'prometheus_servers' in group_names %}
+loki.source.file "nginx" {
+  targets = [
+    {
+      __path__ = "/var/log/nginx/access.log",
+      job      = "nginx_access",
+      instance = "{{ inventory_hostname }}",
+    },
+    {
+      __path__ = "/var/log/nginx/error.log",
+      job      = "nginx_error",
+      instance = "{{ inventory_hostname }}",
+    },
+  ]
+
+  forward_to = [loki.write.local.receiver]
+}
+{% endif %}
+
+{% if 'web_servers' in group_names %}
+loki.source.file "agama" {
+  targets = [
+    {
+      __path__ = "/var/log/uwsgi/app/agama.log",
+      job      = "agama",
+      instance = "{{ inventory_hostname }}",
+    },
+  ]
+
+  forward_to = [loki.write.local.receiver]
+}
+{% endif %}
+
+{% if 'web_servers' in group_names %}
+loki.source.file "agama_nginx" {
+  targets = [
+    {
+      __path__ = "/var/log/nginx/agama.log",
+      job      = "agama_nginx",
+      instance = "{{ inventory_hostname }}",
+    },
+  ]
+
+  forward_to = [loki.write.local.receiver]
+}
+{% endif %}
+
+loki.write "local" {
+  endpoint {
+    url = "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+  }
+}

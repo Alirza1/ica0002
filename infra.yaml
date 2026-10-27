@@ -38,3 +38,8 @@
   roles:
     - grafana
     - nginx
+
+- name: Loki servers
+  hosts: loki_servers
+  roles:
+    - loki

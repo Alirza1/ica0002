@@ -39,3 +39,50 @@
     name: prometheus-node-exporter
     state: started
     enabled: true
+
+- name: Add Grafana APT key
+  ansible.builtin.apt_key:
+    url: https://apt.grafana.com/gpg.key
+    state: present
+
+- name: Add Grafana APT repository
+  ansible.builtin.apt_repository:
+    repo: "deb https://apt.grafana.com stable main"
+    state: present
+    filename: grafana
+
+- name: Install Alloy
+  ansible.builtin.apt:
+    name: alloy
+    state: present
+    update_cache: true
+
+- name: Add Alloy user to adm group
+  ansible.builtin.user:
+    name: alloy
+    groups: adm
+    append: true
+
+- name: Configure Alloy
+  ansible.builtin.template:
+    src: config.alloy.j2
+    dest: /etc/alloy/config.alloy
+    owner: root
+    group: alloy
+    mode: '0640'
+  notify: Restart Alloy
+
+- name: Alloy service
+  ansible.builtin.service:
+    name: alloy
+    state: started
+    enabled: true
+
+- name: Configure Alloy service arguments
+  ansible.builtin.template:
+    src: alloy.default.j2
+    dest: /etc/default/alloy
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Alloy

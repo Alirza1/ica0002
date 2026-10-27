@@ -19,3 +19,8 @@
     name: uwsgi
     state: started
     enabled: true
+
+- name: Allow adm group to read Agama log
+  ansible.builtin.file:
+    path: /var/log/uwsgi/app/agama.log
+    group: adm

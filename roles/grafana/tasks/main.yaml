@@ -62,6 +62,21 @@
     mode: '0644'
   notify: Restart Grafana
 
+- name: Apply Grafana configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure Grafana is running
+  ansible.builtin.service:
+    name: grafana-server
+    state: started
+    enabled: true
+
+- name: Wait for Grafana
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 3000
+    timeout: 30
+
 - name: Create Grafana user
   ansible.builtin.uri:
     url: http://127.0.0.1:3000/api/admin/users
@@ -80,3 +95,37 @@
       - 409
       - 412
   no_log: true
+
+- name: Add Grafana user to Main organization
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/orgs/1/users
+    method: POST
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: json
+    body:
+      loginOrEmail: "{{ grafana_user }}"
+      role: Editor
+    status_code:
+      - 200
+      - 409
+  no_log: true
+
+- name: Provision Loki datasource
+  ansible.builtin.template:
+    src: provisioning/datasources/loki.yaml.j2
+    dest: /etc/grafana/provisioning/datasources/loki.yaml
+    owner: root
+    group: grafana
+    mode: '0640'
+  notify: Restart Grafana
+
+- name: Copy Agama Logs dashboard
+  ansible.builtin.copy:
+    src: agama-logs.json
+    dest: /var/lib/grafana/dashboards/agama-logs.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: Restart Grafana
