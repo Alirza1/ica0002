@@ -40,3 +40,5 @@ dns_allowed_networks:
   - 127.0.0.0/8
 
 startup_name: nexora.io
+
+backup_server_ip: 192.168.42.5
