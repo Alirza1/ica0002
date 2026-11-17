@@ -12,3 +12,4 @@ $TTL 86400
 ns              IN  A   {{ hostvars['Alirza1-2']['ansible_facts']['default_ipv4']['address'] }}
 Alirza1-1       IN  A   {{ hostvars['Alirza1-1']['ansible_facts']['default_ipv4']['address'] }}
 Alirza1-2       IN  A   {{ hostvars['Alirza1-2']['ansible_facts']['default_ipv4']['address'] }}
+backup    IN    A    {{ backup_server_ip }}

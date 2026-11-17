@@ -86,3 +86,21 @@
     group: root
     mode: '0644'
   notify: Restart Alloy
+
+- name: Create backup user with SSH key
+  ansible.builtin.user:
+    name: backup
+    home: /home/backup
+    create_home: true
+    generate_ssh_key: true
+    ssh_key_type: rsa
+    ssh_key_file: .ssh/id_rsa
+    state: present
+
+- name: Configure backup known_hosts
+  ansible.builtin.template:
+    src: known_hosts.j2
+    dest: /home/backup/.ssh/known_hosts
+    owner: backup
+    group: backup
+    mode: '0644'

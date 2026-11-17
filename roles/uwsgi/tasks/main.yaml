@@ -20,6 +20,15 @@
     state: started
     enabled: true
 
+- name: Ensure Agama log file exists
+  ansible.builtin.copy:
+    content: ""
+    dest: /var/log/uwsgi/app/agama.log
+    owner: root
+    group: adm
+    mode: '0640'
+    force: false
+
 - name: Allow adm group to read Agama log
   ansible.builtin.file:
     path: /var/log/uwsgi/app/agama.log

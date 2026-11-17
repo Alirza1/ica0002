@@ -65,3 +65,50 @@
     name: prometheus-mysqld-exporter
     state: started
     enabled: true
+
+- name: Create MySQL exporter systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-mysqld-exporter.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure MySQL exporter systemd override
+  ansible.builtin.template:
+    src: prometheus-mysqld-exporter.override.j2
+    dest: /etc/systemd/system/prometheus-mysqld-exporter.service.d/override.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart MySQL exporter
+
+- name: Create MySQL exporter systemd override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-mysqld-exporter.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure MySQL exporter systemd override
+  ansible.builtin.template:
+    src: prometheus-mysqld-exporter.override.j2
+    dest: /etc/systemd/system/prometheus-mysqld-exporter.service.d/override.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd
+    - Restart MySQL exporter
+
+- name: Apply MySQL exporter configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: MySQL exporter service
+  ansible.builtin.service:
+    name: prometheus-mysqld-exporter
+    state: started
+    enabled: true
