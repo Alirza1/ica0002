@@ -138,3 +138,12 @@
     group: grafana
     mode: '0644'
   notify: Restart Grafana
+
+- name: Copy MySQL dashboard
+  ansible.builtin.copy:
+    src: mysql.json
+    dest: /var/lib/grafana/dashboards/mysql.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: Restart Grafana

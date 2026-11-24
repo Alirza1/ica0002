@@ -15,7 +15,9 @@ scrape_configs:
   - job_name: 'mysql'
     static_configs:
       - targets:
-          - 'Alirza1-2:9104'
+{% for host in groups['db_servers'] %}
+          - '{{ host }}:9104'
+{% endfor %}
   - job_name: 'bind'
     static_configs:
       - targets:

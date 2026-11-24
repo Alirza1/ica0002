@@ -7,14 +7,13 @@
 
 
 - name: MySQL configuration override
-  ansible.builtin.copy:
-    src: override.cnf
+  ansible.builtin.template:
+    src: override.cnf.j2
     dest: /etc/mysql/mysql.conf.d/override.cnf
     owner: root
     group: root
     mode: '0644'
   notify: Restart MySQL
-
 
 - name: Apply MySQL configuration
   ansible.builtin.meta: flush_handlers
@@ -32,7 +31,20 @@
     name: "{{ mysql_database }}"
     login_unix_socket: /var/run/mysqld/mysqld.sock
     state: present
+  notify:
+    - Reset MySQL source
+    - Reset MySQL replica
 
+
+- name: Configure MySQL read-only mode
+  community.mysql.mysql_variables:
+    variable: read_only
+    value: "{{ 'OFF' if inventory_hostname == mysql_host else 'ON' }}"
+    mode: persist
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+  notify:
+    - Reset MySQL source
+    - Reset MySQL replica
 
 - name: MySQL user
   community.mysql.mysql_user:
@@ -44,10 +56,6 @@
     state: present
   no_log: true
 
-
-# ---------------------------------------------------------
-# MySQL Prometheus exporter
-# ---------------------------------------------------------
 
 - name: MySQL exporter user
   community.mysql.mysql_user:
@@ -154,3 +162,15 @@
     owner: root
     group: root
     mode: '0644'
+
+- name: MySQL replication user
+  community.mysql.mysql_user:
+    name: replication
+    password: "{{ mysql_replication_password | trim }}"
+    host: "%"
+    priv: "*.*:REPLICATION SLAVE"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
+  no_log: true
+  tags:
+    - rotation

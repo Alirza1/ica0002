@@ -22,9 +22,11 @@
     - nginx
 
 - name: Database servers
-  hosts: Alirza1-2
+  hosts: db_servers
   roles:
     - mysql
+  tags:
+    - mx
 
 - name: Web servers
   hosts: web_servers
@@ -32,6 +34,8 @@
     - agama
     - uwsgi
     - nginx
+  tags:
+    - mx
 
 - name: Grafana servers
   hosts: grafana_servers
