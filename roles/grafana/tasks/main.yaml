@@ -129,3 +129,12 @@
     group: grafana
     mode: '0644'
   notify: Restart Grafana
+
+- name: Copy Backups dashboard
+  ansible.builtin.copy:
+    src: backups.json
+    dest: /var/lib/grafana/dashboards/backups.json
+    owner: grafana
+    group: grafana
+    mode: '0644'
+  notify: Restart Grafana

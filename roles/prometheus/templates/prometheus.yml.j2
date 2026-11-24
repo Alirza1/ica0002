@@ -20,6 +20,10 @@ scrape_configs:
     static_configs:
       - targets:
           - 'Alirza1-2:9119'
+  - job_name: 'backup'
+    static_configs:
+      - targets:
+          - 'backup.nexora.io:9111'
 {% for host in groups['all'] %}
           - '{{ host }}:9100'
 {% endfor %}

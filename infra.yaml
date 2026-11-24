@@ -22,7 +22,7 @@
     - nginx
 
 - name: Database servers
-  hosts: db_servers
+  hosts: Alirza1-2
   roles:
     - mysql
 

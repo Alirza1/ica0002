@@ -20,3 +20,19 @@
     name: prometheus
     state: started
     enabled: true
+
+- name: Create Prometheus backup directory
+  ansible.builtin.file:
+    path: /home/backup/prometheus
+    state: directory
+    owner: backup
+    group: backup
+    mode: '0700'
+
+- name: Configure Prometheus backup cron
+  ansible.builtin.template:
+    src: backup-cron.j2
+    dest: /etc/cron.d/prometheus-backup
+    owner: root
+    group: root
+    mode: '0644'

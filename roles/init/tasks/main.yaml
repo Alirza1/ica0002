@@ -104,3 +104,16 @@
     owner: backup
     group: backup
     mode: '0644'
+
+- name: Create backup restore directory
+  ansible.builtin.file:
+    path: /home/backup/restore
+    state: directory
+    owner: backup
+    group: backup
+    mode: '0700'
+
+- name: Install Duplicity
+  ansible.builtin.apt:
+    name: duplicity
+    state: present

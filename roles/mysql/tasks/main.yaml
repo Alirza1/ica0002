@@ -5,11 +5,20 @@
       - python3-pymysql
     state: present
 
+
 - name: MySQL configuration override
   ansible.builtin.copy:
     src: override.cnf
     dest: /etc/mysql/mysql.conf.d/override.cnf
+    owner: root
+    group: root
+    mode: '0644'
   notify: Restart MySQL
+
+
+- name: Apply MySQL configuration
+  ansible.builtin.meta: flush_handlers
+
 
 - name: MySQL service
   ansible.builtin.service:
@@ -17,10 +26,12 @@
     state: started
     enabled: true
 
+
 - name: MySQL database
   community.mysql.mysql_db:
     name: "{{ mysql_database }}"
     login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
 
 
 - name: MySQL user
@@ -30,6 +41,13 @@
     host: "%"
     priv: "{{ mysql_database }}.*:ALL"
     login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
+  no_log: true
+
+
+# ---------------------------------------------------------
+# MySQL Prometheus exporter
+# ---------------------------------------------------------
 
 - name: MySQL exporter user
   community.mysql.mysql_user:
@@ -38,11 +56,15 @@
     host: localhost
     priv: "*.*:PROCESS,REPLICATION CLIENT,SELECT"
     login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
+  no_log: true
+
 
 - name: Install MySQL exporter
   ansible.builtin.apt:
     name: prometheus-mysqld-exporter
     state: present
+
 
 - name: Configure MySQL exporter credentials
   ansible.builtin.template:
@@ -52,19 +74,16 @@
     group: prometheus
     mode: '0400'
   no_log: true
-  notify: Restart MySQL exporter
 
-- name: Configure MySQL exporter
+
+- name: Configure MySQL exporter defaults
   ansible.builtin.template:
     src: prometheus-mysqld-exporter.j2
     dest: /etc/default/prometheus-mysqld-exporter
-  notify: Restart MySQL exporter
+    owner: root
+    group: root
+    mode: '0644'
 
-- name: MySQL exporter service
-  ansible.builtin.service:
-    name: prometheus-mysqld-exporter
-    state: started
-    enabled: true
 
 - name: Create MySQL exporter systemd override directory
   ansible.builtin.file:
@@ -73,6 +92,7 @@
     owner: root
     group: root
     mode: '0755'
+
 
 - name: Configure MySQL exporter systemd override
   ansible.builtin.template:
@@ -85,30 +105,52 @@
     - Reload systemd
     - Restart MySQL exporter
 
-- name: Create MySQL exporter systemd override directory
-  ansible.builtin.file:
-    path: /etc/systemd/system/prometheus-mysqld-exporter.service.d
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Configure MySQL exporter systemd override
-  ansible.builtin.template:
-    src: prometheus-mysqld-exporter.override.j2
-    dest: /etc/systemd/system/prometheus-mysqld-exporter.service.d/override.conf
-    owner: root
-    group: root
-    mode: '0644'
-  notify:
-    - Reload systemd
-    - Restart MySQL exporter
 
 - name: Apply MySQL exporter configuration
   ansible.builtin.meta: flush_handlers
 
+
 - name: MySQL exporter service
   ansible.builtin.service:
     name: prometheus-mysqld-exporter
     state: started
     enabled: true
+
+
+- name: Create MySQL backup directory
+  ansible.builtin.file:
+    path: /home/backup/mysql
+    state: directory
+    owner: backup
+    group: backup
+    mode: '0700'
+
+
+- name: Create MySQL backup user
+  community.mysql.mysql_user:
+    name: backup
+    password: "{{ mysql_backup_password }}"
+    host: localhost
+    priv: "{{ mysql_database }}.*:SELECT,LOCK TABLES"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    state: present
+  no_log: true
+
+
+- name: Configure MySQL client for backup user
+  ansible.builtin.template:
+    src: backup-my.cnf.j2
+    dest: /home/backup/.my.cnf
+    owner: backup
+    group: backup
+    mode: '0600'
+  no_log: true
+
+
+- name: Configure MySQL backup cron
+  ansible.builtin.template:
+    src: backup-cron.j2
+    dest: /etc/cron.d/mysql-backup
+    owner: root
+    group: root
+    mode: '0644'

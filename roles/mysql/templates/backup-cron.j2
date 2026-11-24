@@ -1,0 +1,5 @@
+0 */6 * * * backup mysqldump agama > /home/backup/mysql/agama.sql
+
+10 0 * * 0 backup duplicity --no-encryption full /home/backup/mysql/ rsync://Alirza1@backup.nexora.io/mysql
+10 6,12,18 * * * backup duplicity --no-encryption incremental /home/backup/mysql/ rsync://Alirza1@backup.nexora.io/mysql
+10 0 * * 1-6 backup duplicity --no-encryption incremental /home/backup/mysql/ rsync://Alirza1@backup.nexora.io/mysql
