@@ -1,0 +1,7 @@
+- name: Deploy Dockerized Grafana and Nginx
+  hosts: grafana_servers
+  become: true
+  roles:
+    - docker
+    - grafana
+    - nginx

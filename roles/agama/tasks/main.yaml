@@ -1,26 +1,41 @@
-- name: Create agama user
-  ansible.builtin.user:
-    name: agama
-    state: present
-
-- name: Create agama directory
+- name: Create Agama directory
   ansible.builtin.file:
     path: /opt/agama
     state: directory
-    owner: agama
-    group: agama
+    mode: '0755'
 
-- name: Install AGAMA dependencies
-  ansible.builtin.apt:
-    name:
-      - python3-flask-sqlalchemy
-      - python3-pymysql
-    state: present
-
-- name: Download AGAMA application
+- name: Download Agama application and Dockerfile
   ansible.builtin.get_url:
-    url: https://raw.githubusercontent.com/hudolejev/agama/main/agama.py
-    dest: /opt/agama/agama.py
-    owner: agama
-    group: agama
+    url: "{{ item.url }}"
+    dest: "/opt/agama/{{ item.name }}"
     mode: '0644'
+  loop:
+    - name: agama.py
+      url: https://raw.githubusercontent.com/hudolejev/agama/main/agama.py
+    - name: Dockerfile
+      url: https://raw.githubusercontent.com/hudolejev/agama/main/Dockerfile
+
+- name: Build Agama Docker image
+  community.docker.docker_image:
+    name: agama
+    source: build
+    build:
+      path: /opt/agama
+
+- name: Run Agama Docker container
+  community.docker.docker_container:
+    name: agama
+    image: agama
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "127.0.0.1:8001:8000"
+    env:
+      AGAMA_DATABASE_URI: "mysql+pymysql://{{ mysql_user }}:{{ mysql_password }}@{{ mysql_host }}/{{ mysql_database }}"
+    log_driver: grafana/loki-docker-driver
+    log_options:
+      loki-url: "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+      labels: "service"
+    labels:
+      service: agama
+  no_log: true

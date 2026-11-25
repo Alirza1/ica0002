@@ -27,7 +27,7 @@
     login_unix_socket: /var/run/mysqld/mysqld.sock
     primary_host: "{{ mysql_host }}"
     primary_user: replication
-    primary_password: "{{ mysql_replication_password }}"
+    primary_password: "{{ mysql_replication_password | trim }}"
   loop:
     - stopreplica
     - changeprimary

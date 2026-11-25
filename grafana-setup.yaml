@@ -1,0 +1,6 @@
+- name: Deploy Grafana in Docker
+  hosts: grafana_servers
+  become: true
+  roles:
+    - docker
+    - grafana

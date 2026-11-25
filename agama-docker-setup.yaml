@@ -1,0 +1,7 @@
+- name: Deploy Dockerized Agama
+  hosts: web_servers
+  become: true
+  roles:
+    - docker
+    - agama
+    - nginx

@@ -1,0 +1,6 @@
+- name: Update Alloy configuration
+  hosts: web_servers
+  become: true
+  gather_facts: true
+  roles:
+    - init

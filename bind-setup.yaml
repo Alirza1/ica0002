@@ -1,0 +1,11 @@
+- name: Gather facts from all managed servers
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Configure Bind
+  hosts: dns_servers
+  become: true
+  gather_facts: true
+  roles:
+    - bind

@@ -1,149 +1,69 @@
-- name: Add Grafana APT key
-  ansible.builtin.apt_key:
-    url: https://apt.grafana.com/gpg.key
-    state: present
-
-- name: Add Grafana APT repository
-  ansible.builtin.apt_repository:
-    repo: "deb https://apt.grafana.com stable main"
-    state: present
-    filename: grafana
-
-- name: Install Grafana
-  ansible.builtin.apt:
-    name: grafana
-    state: present
-    update_cache: true
-
-- name: Grafana service
-  ansible.builtin.service:
-    name: grafana-server
-    state: started
-    enabled: true
+- name: Create Grafana configuration directories
+  ansible.builtin.file:
+    path: "/opt/grafana/provisioning/{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - dashboards
+    - datasources
 
 - name: Configure Grafana
   ansible.builtin.template:
     src: grafana.ini.j2
-    dest: /etc/grafana/grafana.ini
-  notify: Restart Grafana
+    dest: /opt/grafana/grafana.ini
+    owner: '472'
+    mode: '0400'
+  notify: Restart Grafana container
 
-- name: Create Grafana dashboard directory
-  ansible.builtin.file:
-    path: /var/lib/grafana/dashboards
-    state: directory
-    owner: grafana
-    group: grafana
-    mode: '0755'
+- name: Provision dashboard provider
+  ansible.builtin.template:
+    src: provisioning/dashboards/main.yaml.j2
+    dest: /opt/grafana/provisioning/dashboards/default.yaml
+    mode: '0644'
+  notify: Restart Grafana container
 
 - name: Provision Prometheus datasource
   ansible.builtin.template:
     src: provisioning/datasources/prometheus.yaml.j2
-    dest: /etc/grafana/provisioning/datasources/prometheus.yaml
-    owner: root
-    group: grafana
-    mode: '0640'
-  notify: Restart Grafana
-
-- name: Provision dashboards
-  ansible.builtin.template:
-    src: provisioning/dashboards/main.yaml.j2
-    dest: /etc/grafana/provisioning/dashboards/main.yaml
-    owner: root
-    group: grafana
-    mode: '0640'
-  notify: Restart Grafana
-
-- name: Copy Main dashboard
-  ansible.builtin.copy:
-    src: main.json
-    dest: /var/lib/grafana/dashboards/main.json
-    owner: grafana
-    group: grafana
+    dest: /opt/grafana/provisioning/datasources/prometheus.yaml
     mode: '0644'
-  notify: Restart Grafana
-
-- name: Apply Grafana configuration changes
-  ansible.builtin.meta: flush_handlers
-
-- name: Ensure Grafana is running
-  ansible.builtin.service:
-    name: grafana-server
-    state: started
-    enabled: true
-
-- name: Wait for Grafana
-  ansible.builtin.wait_for:
-    host: 127.0.0.1
-    port: 3000
-    timeout: 30
-
-- name: Create Grafana user
-  ansible.builtin.uri:
-    url: http://127.0.0.1:3000/api/admin/users
-    method: POST
-    user: admin
-    password: admin
-    force_basic_auth: true
-    body_format: json
-    body:
-      name: "{{ grafana_user }}"
-      login: "{{ grafana_user }}"
-      password: "{{ grafana_user_password }}"
-      OrgId: 1
-    status_code:
-      - 200
-      - 409
-      - 412
-  no_log: true
-
-- name: Add Grafana user to Main organization
-  ansible.builtin.uri:
-    url: http://127.0.0.1:3000/api/orgs/1/users
-    method: POST
-    user: admin
-    password: admin
-    force_basic_auth: true
-    body_format: json
-    body:
-      loginOrEmail: "{{ grafana_user }}"
-      role: Editor
-    status_code:
-      - 200
-      - 409
-  no_log: true
+  notify: Restart Grafana container
 
 - name: Provision Loki datasource
   ansible.builtin.template:
     src: provisioning/datasources/loki.yaml.j2
-    dest: /etc/grafana/provisioning/datasources/loki.yaml
-    owner: root
-    group: grafana
-    mode: '0640'
-  notify: Restart Grafana
-
-- name: Copy Agama Logs dashboard
-  ansible.builtin.copy:
-    src: agama-logs.json
-    dest: /var/lib/grafana/dashboards/agama-logs.json
-    owner: grafana
-    group: grafana
+    dest: /opt/grafana/provisioning/datasources/loki.yaml
     mode: '0644'
-  notify: Restart Grafana
+  notify: Restart Grafana container
 
-- name: Copy Backups dashboard
+- name: Copy Grafana dashboards
   ansible.builtin.copy:
-    src: backups.json
-    dest: /var/lib/grafana/dashboards/backups.json
-    owner: grafana
-    group: grafana
+    src: "{{ item }}"
+    dest: "/opt/grafana/provisioning/dashboards/{{ item }}"
     mode: '0644'
-  notify: Restart Grafana
+  loop:
+    - main.json
+    - backups.json
+    - mysql.json
+    - agama-logs.json
+  notify: Restart Grafana container
 
-- name: Copy MySQL dashboard
-  ansible.builtin.copy:
-    src: mysql.json
-    dest: /var/lib/grafana/dashboards/mysql.json
-    owner: grafana
-    group: grafana
-    mode: '0644'
-  notify: Restart Grafana
+- name: Run Grafana Docker container
+  community.docker.docker_container:
+    name: grafana
+    image: grafana/grafana
+    state: started
+    restart_policy: unless-stopped
+    published_ports:
+      - "127.0.0.1:{{ grafana_port }}:3000"
+    volumes:
+      - /opt/grafana:/etc/grafana
+    log_driver: grafana/loki-docker-driver
+    log_options:
+      loki-url: "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+      labels: "service"
+    labels:
+      service: grafana
+
+- name: Apply Grafana configuration changes
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,11 @@
+- name: Install Docker on Grafana server
+  hosts: grafana_servers
+  become: true
+  roles:
+    - docker
+
+- name: Configure Docker
+  hosts: web_servers
+  become: true
+  roles:
+    - docker

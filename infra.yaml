@@ -31,8 +31,8 @@
 - name: Web servers
   hosts: web_servers
   roles:
+    - docker
     - agama
-    - uwsgi
     - nginx
   tags:
     - mx
@@ -40,6 +40,7 @@
 - name: Grafana servers
   hosts: grafana_servers
   roles:
+    - docker
     - grafana
     - nginx
 

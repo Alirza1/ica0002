@@ -1,0 +1,73 @@
+# Backup Restore Procedure
+
+## MySQL
+
+### Prerequisites
+
+Deploy and configure the infrastructure with Ansible:
+
+
+ansible-playbook infra.yaml
+```
+
+Verify that MySQL is running on the database server:
+
+```bash
+sudo systemctl status mysql
+```
+
+### Download the backup
+
+Remove the previous restore directory if it exists:
+
+```bash
+sudo rm -rf /home/backup/restore
+```
+
+Download the latest MySQL backup from the backup server as user `backup`:
+
+```bash
+sudo -u backup duplicity --no-encryption restore \
+  rsync://Alirza1@backup.nexora.io/mysql \
+  /home/backup/restore
+```
+
+Verify that the SQL dump is present:
+
+```bash
+sudo -u backup ls -lah /home/backup/restore
+```
+
+The directory should contain:
+
+```text
+agama.sql
+```
+
+### Restore the database
+
+Restore the Agama database as root:
+
+```bash
+sudo sh -c 'mysql agama < /home/backup/restore/agama.sql'
+```
+
+The restore must be performed as root because the MySQL `backup` user only has read permissions.
+
+### Verify the restore
+
+Verify that the Agama application is accessible and that previously stored data is present.
+
+The database can also be checked directly:
+
+```bash
+sudo mysql agama
+```
+
+Then inspect the tables:
+
+```sql
+SHOW TABLES;
+```
+
+If the expected Agama tables and data are present, the restore was successful.

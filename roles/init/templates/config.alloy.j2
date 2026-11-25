@@ -29,19 +29,7 @@ loki.source.file "nginx" {
 }
 {% endif %}
 
-{% if 'web_servers' in group_names %}
-loki.source.file "agama" {
-  targets = [
-    {
-      __path__ = "/var/log/uwsgi/app/agama.log",
-      job      = "agama",
-      instance = "{{ inventory_hostname }}",
-    },
-  ]
 
-  forward_to = [loki.write.local.receiver]
-}
-{% endif %}
 
 {% if 'web_servers' in group_names %}
 loki.source.file "agama_nginx" {
