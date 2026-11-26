@@ -1,0 +1,35 @@
+global
+    log localhost:1514 format rfc5424 local0
+    chroot /var/lib/haproxy
+    stats socket /run/haproxy/admin.sock mode 660 level admin
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    log global
+    mode http
+    option httplog
+    option dontlognull
+    timeout connect 5000
+    timeout client 50000
+    timeout server 50000
+
+frontend agama
+    bind :88
+    log-format "%ST %Tr"
+    default_backend agama_backend
+
+backend agama_backend
+    balance roundrobin
+{% for server in groups['web_servers'] %}
+{% for number in range(1, agama_container_count | int + 1) %}
+    server {{ server }}-agama-{{ number }} {{ server }}.nexora.io:{{ agama_base_port + number - 1 }} check
+{% endfor %}
+{% endfor %}
+
+listen stats
+    bind localhost:8088
+    mode http
+    stats enable
+    stats uri /stats

@@ -1,0 +1,35 @@
+---
+- name: Initialize MySQL replication
+  hosts: db_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Get current primary binary log coordinates
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - -NBe
+          - SHOW MASTER STATUS
+      delegate_to: "{{ mysql_host }}"
+      run_once: true
+      register: primary_status
+      changed_when: false
+
+    - name: Configure MySQL replica
+      community.mysql.mysql_replication:
+        mode: changeprimary
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+        primary_host: "{{ mysql_host }}"
+        primary_user: replication
+        primary_password: "{{ mysql_replication_password | trim }}"
+        primary_log_file: "{{ primary_status.stdout.split()[0] }}"
+        primary_log_pos: "{{ primary_status.stdout.split()[1] | int }}"
+      when: inventory_hostname != mysql_host
+      no_log: true
+
+    - name: Start MySQL replication
+      community.mysql.mysql_replication:
+        mode: startreplica
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+      when: inventory_hostname != mysql_host

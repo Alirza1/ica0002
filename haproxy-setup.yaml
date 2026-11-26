@@ -1,0 +1,6 @@
+---
+- name: Deploy HAProxy
+  hosts: web_servers
+  become: true
+  roles:
+    - haproxy

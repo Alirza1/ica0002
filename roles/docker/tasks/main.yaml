@@ -11,7 +11,8 @@
     dest: /etc/docker/daemon.json
     content: |
       {
-        "dns": ["{{ '172.17.0.1' if inventory_hostname in groups['dns_servers'] else '192.168.42.67' }}"]
+        "dns": ["{{ '172.17.0.1' if inventory_hostname in groups['dns_servers'] else hostvars[groups['dns_servers'][0]].ansible_facts.default_ipv4.address }}"],
+        "dns-search": ["nexora.io"]
       }
     owner: root
     group: root

@@ -1,0 +1,38 @@
+global_defs {
+    script_user keepalived_script
+    enable_script_security
+}
+
+vrrp_script check_haproxy {
+    script "/home/keepalived_script/check_haproxy.sh"
+    interval 1
+    weight 20
+}
+
+vrrp_instance VI_1 {
+    state BACKUP
+    interface ens3
+    virtual_router_id 51
+    priority {{ 150 if inventory_hostname == groups['web_servers'][0] else 100 }}
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass {{ keepalived_auth_pass }}
+    }
+
+    unicast_src_ip {{ ansible_facts.default_ipv4.address }}
+    unicast_peer {
+{% for host in groups['web_servers'] if host != inventory_hostname %}
+        {{ hostvars[host].ansible_facts.default_ipv4.address }}
+{% endfor %}
+    }
+
+    virtual_ipaddress {
+        {{ '192.168.' ~ ((hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[2] | int) + 58) ~ '.' ~ hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[3] }}/24 dev ens3
+    }
+
+    track_script {
+        check_haproxy
+    }
+}

@@ -25,7 +25,7 @@
 - name: Provision Prometheus datasource
   ansible.builtin.template:
     src: provisioning/datasources/prometheus.yaml.j2
-    dest: /opt/grafana/provisioning/datasources/prometheus.yaml
+    dest: /opt/grafana/provisioning/datasources/default.yaml
     mode: '0644'
   notify: Restart Grafana container
 
@@ -55,7 +55,7 @@
     state: started
     restart_policy: unless-stopped
     published_ports:
-      - "127.0.0.1:{{ grafana_port }}:3000"
+      - "{{ grafana_port }}:3000"
     volumes:
       - /opt/grafana:/etc/grafana
     log_driver: grafana/loki-docker-driver

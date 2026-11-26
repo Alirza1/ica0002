@@ -1,0 +1,72 @@
+---
+- name: Install Keepalived
+  ansible.builtin.apt:
+    name: keepalived
+    state: present
+    update_cache: true
+
+- name: Create Keepalived script user
+  ansible.builtin.user:
+    name: keepalived_script
+    system: true
+    create_home: true
+    shell: /usr/sbin/nologin
+
+- name: Install HAProxy health check script
+  ansible.builtin.copy:
+    dest: /home/keepalived_script/check_haproxy.sh
+    content: |
+      #!/bin/bash
+      ss -ntl | grep -q ':88 '
+    owner: keepalived_script
+    group: keepalived_script
+    mode: '0755'
+
+- name: Configure Keepalived
+  ansible.builtin.template:
+    src: keepalived.conf.j2
+    dest: /etc/keepalived/keepalived.conf
+    owner: root
+    group: root
+    mode: '0600'
+  notify: Restart Keepalived
+
+- name: Start and enable Keepalived
+  ansible.builtin.service:
+    name: keepalived
+    state: started
+    enabled: true
+
+- name: Download Keepalived exporter v1.7.1
+  ansible.builtin.get_url:
+    url: https://github.com/mehdy/keepalived-exporter/releases/download/v1.7.1/keepalived-exporter_1.7.1_linux_amd64.tar.gz
+    dest: /tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
+    mode: '0644'
+
+- name: Extract Keepalived exporter
+  ansible.builtin.unarchive:
+    src: /tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
+    dest: /usr/local/bin/
+    remote_src: true
+    include:
+      - keepalived-exporter
+    owner: root
+    group: root
+    mode: '0755'
+  notify: Restart Keepalived exporter
+
+- name: Configure Keepalived exporter systemd service
+  ansible.builtin.template:
+    src: prometheus-keepalived-exporter.service.j2
+    dest: /etc/systemd/system/prometheus-keepalived-exporter.service
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart Keepalived exporter
+
+- name: Start and enable Keepalived exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-keepalived-exporter
+    state: started
+    enabled: true
+    daemon_reload: true

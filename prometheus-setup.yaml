@@ -1,0 +1,7 @@
+---
+- name: Deploy Prometheus and Nginx
+  hosts: prometheus_servers
+  become: true
+  roles:
+    - prometheus
+    - nginx

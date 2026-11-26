@@ -1,0 +1,43 @@
+---
+- name: Install HAProxy
+  ansible.builtin.apt:
+    name: haproxy
+    state: present
+    update_cache: true
+
+- name: Configure HAProxy
+  ansible.builtin.template:
+    src: haproxy.cfg.j2
+    dest: /etc/haproxy/haproxy.cfg
+    owner: root
+    group: root
+    mode: '0644'
+    validate: '/usr/sbin/haproxy -c -f %s'
+  notify: Restart HAProxy
+
+- name: Enable and start HAProxy
+  ansible.builtin.service:
+    name: haproxy
+    state: started
+    enabled: true
+
+- name: Install HAProxy exporter
+  ansible.builtin.apt:
+    name: prometheus-haproxy-exporter
+    state: present
+
+- name: Configure HAProxy exporter
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-haproxy-exporter
+    content: |
+      ARGS="--haproxy.scrape-uri=http://127.0.0.1:8088/stats;csv --web.listen-address=:9101"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart HAProxy exporter
+
+- name: Start and enable HAProxy exporter
+  ansible.builtin.service:
+    name: prometheus-haproxy-exporter
+    state: started
+    enabled: true

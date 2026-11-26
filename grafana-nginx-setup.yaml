@@ -1,3 +1,9 @@
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
 - name: Deploy Dockerized Grafana and Nginx
   hosts: grafana_servers
   become: true

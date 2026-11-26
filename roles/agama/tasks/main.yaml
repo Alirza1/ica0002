@@ -22,14 +22,14 @@
     build:
       path: /opt/agama
 
-- name: Run Agama Docker container
+- name: Run Agama Docker containers
   community.docker.docker_container:
-    name: agama
+    name: "agama-{{ item }}"
     image: agama
     state: started
     restart_policy: unless-stopped
     published_ports:
-      - "127.0.0.1:8001:8000"
+      - "{{ agama_base_port + item - 1 }}:8000"
     env:
       AGAMA_DATABASE_URI: "mysql+pymysql://{{ mysql_user }}:{{ mysql_password }}@{{ mysql_host }}/{{ mysql_database }}"
     log_driver: grafana/loki-docker-driver
@@ -38,4 +38,5 @@
       labels: "service"
     labels:
       service: agama
+  loop: "{{ range(1, agama_container_count | int + 1) | list }}"
   no_log: true

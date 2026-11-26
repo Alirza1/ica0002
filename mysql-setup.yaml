@@ -1,0 +1,11 @@
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Restore MySQL
+  hosts: db_servers
+  become: true
+  roles:
+    - mysql

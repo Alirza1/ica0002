@@ -41,3 +41,13 @@ location /nginx_status {
 
 }
 
+{% if 'prometheus_servers' in group_names %}
+server {
+    listen 127.0.0.1:8080;
+    server_name localhost;
+
+    location / {
+        proxy_pass http://127.0.0.1:9090;
+    }
+}
+{% endif %}

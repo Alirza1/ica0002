@@ -1,0 +1,11 @@
+---
+- name: Gather VM facts
+  hosts: web_servers
+  gather_facts: true
+  tasks: []
+
+- name: Deploy Keepalived
+  hosts: web_servers
+  become: true
+  roles:
+    - keepalived

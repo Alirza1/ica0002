@@ -29,7 +29,23 @@ loki.source.file "nginx" {
 }
 {% endif %}
 
+{% if 'web_servers' in group_names %}
+loki.source.syslog "haproxy" {
+  listener {
+    address       = "127.0.0.1:1514"
+    protocol      = "udp"
+    syslog_format = "rfc5424"
 
+    labels = {
+      job      = "agama",
+      service  = "haproxy",
+      instance = "{{ inventory_hostname }}",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+{% endif %}
 
 {% if 'web_servers' in group_names %}
 loki.source.file "agama_nginx" {
