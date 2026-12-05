@@ -1,0 +1,11 @@
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Configure DNS resolvers
+  hosts: all
+  become: true
+  roles:
+    - resolver

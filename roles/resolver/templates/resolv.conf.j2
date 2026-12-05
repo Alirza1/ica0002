@@ -1,2 +1,4 @@
-nameserver {{ hostvars['Alirza1-2']['ansible_facts']['default_ipv4']['address'] }}
 search {{ startup_name }}
+{% for server in groups['dns_servers'] %}
+nameserver {{ hostvars[server]['ansible_facts']['default_ipv4']['address'] }}
+{% endfor %}

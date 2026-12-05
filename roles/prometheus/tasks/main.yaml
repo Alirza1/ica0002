@@ -36,3 +36,18 @@
     owner: root
     group: root
     mode: '0644'
+
+- name: Create Prometheus DNS CNAME
+  community.general.nsupdate:
+    server: "127.0.0.1"
+    key_name: "nsupdate.key"
+    key_secret: "{{ dns_update_secret }}"
+    key_algorithm: "hmac-sha256"
+    zone: "{{ startup_name }}"
+    record: prometheus
+    type: CNAME
+    value: "{{ inventory_hostname }}.{{ startup_name }}."
+    ttl: 3600
+    state: present
+  delegate_to: "{{ dns_primary }}"
+  no_log: true

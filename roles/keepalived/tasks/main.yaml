@@ -53,6 +53,7 @@
     owner: root
     group: root
     mode: '0755'
+    creates: /usr/local/bin/keepalived-exporter
   notify: Restart Keepalived exporter
 
 - name: Configure Keepalived exporter systemd service

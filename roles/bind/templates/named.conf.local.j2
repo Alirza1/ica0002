@@ -1,4 +1,35 @@
+{% if inventory_hostname == dns_primary %}
 zone "{{ startup_name }}" {
-    type master;
+    type primary;
     file "/var/cache/bind/db.{{ startup_name }}";
+    allow-transfer { key transfer.key; };
+    allow-update { key nsupdate.key; };
+    notify yes;
 };
+{% else %}
+zone "{{ startup_name }}" {
+    type secondary;
+    primaries {
+        {{ hostvars[dns_primary]['ansible_facts']['default_ipv4']['address'] }} key transfer.key;
+    };
+    file "/var/cache/bind/slave.db.{{ startup_name }}";
+};
+{% endif %}
+
+{% if inventory_hostname == dns_primary %}
+zone "168.192.in-addr.arpa" {
+    type primary;
+    file "/var/cache/bind/db.168.192.in-addr.arpa";
+    allow-transfer { key transfer.key; };
+    allow-update { key nsupdate.key; };
+    notify yes;
+};
+{% else %}
+zone "168.192.in-addr.arpa" {
+    type secondary;
+    primaries {
+        {{ hostvars[dns_primary]['ansible_facts']['default_ipv4']['address'] }} key transfer.key;
+    };
+    file "/var/cache/bind/slave.db.168.192.in-addr.arpa";
+};
+{% endif %}

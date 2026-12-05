@@ -63,6 +63,6 @@ loki.source.file "agama_nginx" {
 
 loki.write "local" {
   endpoint {
-    url = "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+    url = "http://loki.{{ startup_name }}:3100/loki/api/v1/push"
   }
 }

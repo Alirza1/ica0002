@@ -1,7 +1,12 @@
-- name: Deploy Dockerized Agama
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Configure Agama
   hosts: web_servers
   become: true
   roles:
     - docker
     - agama
-    - nginx

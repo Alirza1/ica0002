@@ -1,0 +1,11 @@
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Configure Loki
+  hosts: loki_servers
+  become: true
+  roles:
+    - loki

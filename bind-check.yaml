@@ -1,0 +1,16 @@
+---
+- name: Gather DNS server facts
+  hosts: dns_servers
+  gather_facts: true
+  tasks: []
+
+- name: Validate DNS configuration templates
+  hosts: dns_servers
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Render DNS zone configuration
+      ansible.builtin.template:
+        src: roles/bind/templates/named.conf.local.j2
+        dest: /tmp/lab14-named.conf.local
+        mode: '0644'

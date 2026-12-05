@@ -1,0 +1,12 @@
+$TTL 86400
+@   IN  SOA {{ dns_primary }}.{{ startup_name }}. root.{{ startup_name }}. (
+        1
+        604800
+        86400
+        2419200
+        86400
+)
+
+{% for server in groups['dns_servers'] %}
+@   IN  NS  {{ server }}.{{ startup_name }}.
+{% endfor %}

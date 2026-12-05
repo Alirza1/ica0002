@@ -1,3 +1,9 @@
+---
+- name: Gather facts from both VMs
+  hosts: all
+  gather_facts: true
+  tasks: []
+
 - name: Deploy Grafana in Docker
   hosts: grafana_servers
   become: true

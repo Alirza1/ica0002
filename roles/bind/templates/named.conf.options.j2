@@ -1,3 +1,13 @@
+key "transfer.key" {
+    algorithm hmac-sha256;
+    secret "{{ dns_transfer_secret }}";
+};
+
+key "nsupdate.key" {
+    algorithm hmac-sha256;
+    secret "{{ dns_update_secret }}";
+};
+
 options {
     directory "/var/cache/bind";
 
@@ -16,6 +26,10 @@ options {
     dnssec-validation auto;
 
     listen-on-v6 { any; };
+};
+
+server {{ hostvars[dns_primary]['ansible_facts']['default_ipv4']['address'] }} {
+    keys { transfer.key; };
 };
 
 statistics-channels {

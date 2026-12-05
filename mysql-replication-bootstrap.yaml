@@ -1,0 +1,167 @@
+
+---
+- name: Initialize MySQL replication safely
+  hosts: db_servers
+  become: true
+  gather_facts: false
+
+  vars:
+    snapshot_remote: /root/agama-bootstrap.sql
+    snapshot_local: /tmp/ica0002-mysql-bootstrap/agama-bootstrap.sql
+
+  tasks:
+    - name: Check existing replication configuration
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - -e
+          - SHOW REPLICA STATUS\G
+      register: replica_status
+      changed_when: false
+      when: inventory_hostname != mysql_host
+
+    - name: Refuse to overwrite an unhealthy configured replica
+      ansible.builtin.assert:
+        that:
+          - "'Replica_IO_Running: Yes' in replica_status.stdout"
+          - "'Replica_SQL_Running: Yes' in replica_status.stdout"
+        fail_msg: >-
+          Replication is configured but unhealthy.
+          Manual investigation is required.
+      when:
+        - inventory_hostname != mysql_host
+        - replica_status.stdout | length > 0
+
+    - name: Bootstrap an unconfigured replica
+      when:
+        - inventory_hostname != mysql_host
+        - replica_status.stdout | length == 0
+      block:
+        - name: Create protected temporary directory on controller
+          ansible.builtin.file:
+            path: /tmp/ica0002-mysql-bootstrap
+            state: directory
+            mode: '0700'
+          delegate_to: localhost
+          become: false
+
+        - name: Create consistent snapshot on primary
+          ansible.builtin.command:
+            argv:
+              - mysqldump
+              - --single-transaction
+              - --source-data=2
+              - --routines
+              - --triggers
+              - --databases
+              - "{{ mysql_database }}"
+              - "--result-file={{ snapshot_remote }}"
+          delegate_to: "{{ mysql_host }}"
+          no_log: true
+
+        - name: Protect primary snapshot
+          ansible.builtin.file:
+            path: "{{ snapshot_remote }}"
+            owner: root
+            group: root
+            mode: '0600'
+          delegate_to: "{{ mysql_host }}"
+
+        - name: Retrieve snapshot from primary
+          ansible.builtin.fetch:
+            src: "{{ snapshot_remote }}"
+            dest: "{{ snapshot_local }}"
+            flat: true
+          delegate_to: "{{ mysql_host }}"
+          no_log: true
+
+        - name: Read snapshot binary-log coordinates
+          ansible.builtin.command:
+            argv:
+              - grep
+              - -m
+              - "1"
+              - "CHANGE MASTER TO"
+              - "{{ snapshot_remote }}"
+          delegate_to: "{{ mysql_host }}"
+          register: snapshot_coordinates
+          changed_when: false
+
+        - name: Extract snapshot coordinates
+          ansible.builtin.set_fact:
+            snapshot_log_file: >-
+              {{ snapshot_coordinates.stdout |
+                 regex_findall("MASTER_LOG_FILE='([^']+)'") | first }}
+            snapshot_log_position: >-
+              {{ snapshot_coordinates.stdout |
+                 regex_findall('MASTER_LOG_POS=([0-9]+)') | first | int }}
+
+        - name: Copy snapshot to replica
+          ansible.builtin.copy:
+            src: "{{ snapshot_local }}"
+            dest: "{{ snapshot_remote }}"
+            owner: root
+            group: root
+            mode: '0600'
+          no_log: true
+
+        - name: Restore database on replica
+          ansible.builtin.shell:
+            cmd: >-
+              mysql --init-command="SET SESSION sql_log_bin=0"
+              < {{ snapshot_remote }}
+          no_log: true
+
+        - name: Configure replication from snapshot coordinates
+          community.mysql.mysql_replication:
+            mode: changeprimary
+            login_unix_socket: /var/run/mysqld/mysqld.sock
+            primary_host: "{{ mysql_host }}"
+            primary_user: replication
+            primary_password: "{{ mysql_replication_password | trim }}"
+            primary_log_file: "{{ snapshot_log_file }}"
+            primary_log_pos: "{{ snapshot_log_position | int }}"
+          no_log: true
+
+        - name: Start replica
+          community.mysql.mysql_replication:
+            mode: startreplica
+            login_unix_socket: /var/run/mysqld/mysqld.sock
+
+        - name: Remove controller snapshot
+          ansible.builtin.file:
+            path: /tmp/ica0002-mysql-bootstrap
+            state: absent
+          delegate_to: localhost
+          become: false
+
+        - name: Remove replica snapshot
+          ansible.builtin.file:
+            path: "{{ snapshot_remote }}"
+            state: absent
+
+        - name: Remove primary snapshot
+          ansible.builtin.file:
+            path: "{{ snapshot_remote }}"
+            state: absent
+          delegate_to: "{{ mysql_host }}"
+
+    - name: Verify final replica status
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - -e
+          - SHOW REPLICA STATUS\G
+      register: final_status
+      changed_when: false
+      retries: 10
+      delay: 3
+      until: >-
+        'Replica_IO_Running: Yes' in final_status.stdout
+        and 'Replica_SQL_Running: Yes' in final_status.stdout
+      when: inventory_hostname != mysql_host
+
+    - name: Report successful replication
+      ansible.builtin.debug:
+        msg: "MySQL replication is running on {{ inventory_hostname }}"
+      when: inventory_hostname != mysql_host

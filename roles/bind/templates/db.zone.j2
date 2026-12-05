@@ -1,5 +1,5 @@
 $TTL 86400
-@   IN  SOA ns.{{ startup_name }}. root.{{ startup_name }}. (
+@   IN  SOA {{ dns_primary }}.{{ startup_name }}. root.{{ startup_name }}. (
         1
         604800
         86400
@@ -7,9 +7,7 @@ $TTL 86400
         86400
 )
 
-@       IN  NS      ns.{{ startup_name }}.
-
-ns              IN  A   {{ hostvars['Alirza1-2']['ansible_facts']['default_ipv4']['address'] }}
-Alirza1-1       IN  A   {{ hostvars['Alirza1-1']['ansible_facts']['default_ipv4']['address'] }}
-Alirza1-2       IN  A   {{ hostvars['Alirza1-2']['ansible_facts']['default_ipv4']['address'] }}
-backup    IN    A    {{ backup_server_ip }}
+{% for server in groups['dns_servers'] %}
+@               IN  NS  {{ server }}.{{ startup_name }}.
+{{ server }}     IN  A   {{ hostvars[server]['ansible_facts']['default_ipv4']['address'] }}
+{% endfor %}

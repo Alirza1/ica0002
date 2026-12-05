@@ -28,6 +28,8 @@
   tags:
     - mx
 
+- import_playbook: mysql-replication-bootstrap.yaml
+
 - name: Web servers
   hosts: web_servers
   roles:
@@ -48,3 +50,15 @@
   hosts: loki_servers
   roles:
     - loki
+
+- name: HAProxy servers
+  hosts: web_servers
+  become: true
+  roles:
+    - haproxy
+
+- name: Keepalived servers
+  hosts: web_servers
+  become: true
+  roles:
+    - keepalived

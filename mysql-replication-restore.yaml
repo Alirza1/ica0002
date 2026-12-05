@@ -1,0 +1,25 @@
+---
+- name: Restore MySQL replication from snapshot
+  hosts: db_servers
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Configure replica using snapshot coordinates
+      community.mysql.mysql_replication:
+        mode: changeprimary
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+        primary_host: "{{ mysql_host }}"
+        primary_port: 3306
+        primary_user: replication
+        primary_password: "{{ mysql_replication_password | trim }}"
+        primary_log_file: mysql-bin.000001
+        primary_log_pos: 14419
+      when: inventory_hostname != mysql_host
+      no_log: true
+
+    - name: Start MySQL replication
+      community.mysql.mysql_replication:
+        mode: startreplica
+        login_unix_socket: /var/run/mysqld/mysqld.sock
+      when: inventory_hostname != mysql_host
