@@ -1,119 +1,120 @@
-# Backup Restore Procedure
+# Backup and Restore Procedure
 
-## MySQL
+This document describes how to recover MySQL, Prometheus, and Loki using backups stored on `backup.nexora.io`.
 
-### Prerequisites
+## Infrastructure
 
-Deploy and configure the infrastructure with Ansible:
+| VM | Services |
+|---|---|
+| Alirza1-1 | MySQL primary, Agama, HAProxy, Keepalived |
+| Alirza1-2 | MySQL replica, Agama, HAProxy, Keepalived |
+| Alirza1-3 | Prometheus, Loki, Grafana |
 
-```bash
-ansible-playbook infra.yaml
-```
+All infrastructure is managed using Ansible.
 
-Verify that MySQL is running on the database server:
+The backup account is `backup`. Remote backups use the `Alirza1` account.
 
-```bash
-sudo systemctl status mysql
-```
+## 1. MySQL Restoration
+
+### Backup source
+
+MySQL backups are prepared on Alirza1-2 using `mysqldump` and uploaded using Duplicity.
+
+Remote destination:
+
+`rsync://Alirza1@backup.nexora.io/mysql`
 
 ### Download the backup
 
-Remove the previous restore directory if it exists:
+Run on Alirza1-2:
 
 ```bash
-sudo rm -rf /home/backup/restore
-```
+sudo install -d -o backup -g backup -m 0700 /home/backup/restore/mysql-test
 
-Download the latest MySQL backup from the backup server as user `backup`:
-
-```bash
-sudo -u backup duplicity --no-encryption restore \
+sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
   rsync://Alirza1@backup.nexora.io/mysql \
-  /home/backup/restore
+  /home/backup/restore/mysql-test
 ```
 
-Verify that the SQL dump is present:
+The restored directory should contain `agama.sql`.
+
+Verify:
 
 ```bash
-sudo -u backup ls -lah /home/backup/restore
+sudo ls -lh /home/backup/restore/mysql-test/agama.sql
 ```
 
-The directory should contain:
+### Test database restoration
 
-```text
-agama.sql
-```
-
-### Restore the database
-
-Restore the Agama database as root:
+For a non-destructive test, import the backup into a separate database:
 
 ```bash
-sudo sh -c 'mysql agama < /home/backup/restore/agama.sql'
+sudo mysql -e "CREATE DATABASE agama_restore_test"
+sudo mysql agama_restore_test < /home/backup/restore/mysql-test/agama.sql
 ```
 
-The restore must be performed as root because the MySQL `backup` user only has read permissions.
-
-### Verify the restore
-
-Verify that the Agama application is accessible and that previously stored data is present.
-
-The database can also be checked directly:
+Inspect the restored data:
 
 ```bash
-sudo mysql agama
+sudo mysql -e "SHOW TABLES FROM agama_restore_test"
+sudo mysql -e "SELECT COUNT(*) FROM agama_restore_test.item"
 ```
 
-Then inspect the tables:
+The table names and contents should match the database backup.
 
-```sql
-SHOW TABLES;
-```
-
-If the expected Agama tables and data are present, the restore was successful.
-
-
-## Prometheus
-
-### Prerequisites
-
-Deploy and configure the infrastructure with Ansible:
+After verification, the temporary test database can be removed:
 
 ```bash
-ansible-playbook infra.yaml
+sudo mysql -e "DROP DATABASE agama_restore_test"
 ```
 
-Verify that Prometheus is running:
+### Production recovery
 
-```bash
-sudo systemctl status prometheus
-```
+To recover the production database, restore the verified SQL dump on the intended primary database server, Alirza1-1.
+
+Before importing, stop application writes and preserve the current database state.
+
+Do not import directly into the live database during a routine restoration test.
+
+After recovery, verify the application and confirm MySQL replication status on Alirza1-2.
+
+## 2. Prometheus Restoration
+
+### Backup source
+
+Prometheus runs on Alirza1-3.
+
+A scheduled API request creates Prometheus TSDB snapshots.
+
+The snapshot directory is:
+
+`/var/lib/prometheus/metrics2/snapshots/`
+
+Remote destination:
+
+`rsync://Alirza1@backup.nexora.io/prometheus`
 
 ### Download the backup
 
-Remove the previous restore directory if it exists:
+Run on Alirza1-3:
 
 ```bash
-sudo rm -rf /home/backup/restore
-```
+sudo install -d -o backup -g backup -m 0700 /home/backup/restore/prometheus-test
 
-Restore the latest Prometheus backup from the backup server as user `backup`:
-
-```bash
 sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
   rsync://Alirza1@backup.nexora.io/prometheus \
-  /home/backup/restore
+  /home/backup/restore/prometheus-test
 ```
 
-The `--no-restore-ownership` option is required because user `backup` cannot restore the original `prometheus:prometheus` ownership.
-
-Verify that a Prometheus snapshot directory was restored:
+Verify the restored snapshot:
 
 ```bash
-sudo find /home/backup/restore -maxdepth 2
+sudo ls -lah /home/backup/restore/prometheus-test/
 ```
 
-### Restore Prometheus data
+Identify the timestamped snapshot directory.
+
+### Restore the service
 
 Stop Prometheus:
 
@@ -121,22 +122,28 @@ Stop Prometheus:
 sudo systemctl stop prometheus
 ```
 
-Remove the existing Prometheus data while keeping the `metrics2` directory itself:
+Preserve the existing TSDB directory:
 
 ```bash
-sudo find /var/lib/prometheus/metrics2 \
-  -mindepth 1 -maxdepth 1 \
-  -exec rm -rf {} +
+sudo mv /var/lib/prometheus/metrics2 \
+  /var/lib/prometheus/metrics2-before-restore
 ```
 
-Copy the restored snapshot contents into the Prometheus data directory:
+Create a new data directory:
 
 ```bash
-sudo cp -a /home/backup/restore/<snapshot-directory>/. \
+sudo install -d -o prometheus -g prometheus \
+  /var/lib/prometheus/metrics2
+```
+
+Copy the restored snapshot contents:
+
+```bash
+sudo cp -a /home/backup/restore/prometheus-test/<snapshot-id>/. \
   /var/lib/prometheus/metrics2/
 ```
 
-Replace `<snapshot-directory>` with the actual restored snapshot directory name.
+Replace `<snapshot-id>` with the actual restored snapshot directory name.
 
 Restore ownership:
 
@@ -150,59 +157,90 @@ Start Prometheus:
 sudo systemctl start prometheus
 ```
 
-### Verify the restore
+### Verify recovery
 
-Check that Prometheus is running:
-
-```bash
-sudo systemctl status prometheus
-```
-
-Open Grafana and increase the dashboard time range to at least 2 days.
-
-Verify that historical Prometheus metrics from the backup are visible. If the older metrics are present, the restore was successful.
-
-
-## Loki
-
-### Prerequisites
-
-Deploy and configure the infrastructure with Ansible:
+Check the service:
 
 ```bash
-ansible-playbook infra.yaml
+sudo systemctl is-active prometheus
 ```
 
-Verify that Loki is running:
+Check readiness:
 
 ```bash
-sudo systemctl status loki
+curl -fsS http://localhost:9090/prometheus/-/ready
 ```
+
+Verify historical metrics using the Prometheus API or Grafana.
+
+A successful service start alone does not prove that historical metrics were restored.
+
+### Rollback
+
+If restoration fails:
+
+```bash
+sudo systemctl stop prometheus
+
+sudo mv /var/lib/prometheus/metrics2 \
+  /var/lib/prometheus/metrics2-failed-restore
+
+sudo mv /var/lib/prometheus/metrics2-before-restore \
+  /var/lib/prometheus/metrics2
+
+sudo systemctl start prometheus
+```
+
+Confirm that the service returns to a healthy state.
+
+## 3. Loki Restoration
+
+### Backup source
+
+Loki runs on Alirza1-3.
+
+The backup preparation script is:
+
+`/usr/local/sbin/prepare-loki-backup`
+
+The script temporarily stops Loki, copies its data, and restarts the service.
+
+The local backup contains:
+
+- `chunks`
+- `rules`
+- `tsdb-shipper-active`
+- `wal`
+
+Remote destination:
+
+`rsync://Alirza1@backup.nexora.io/loki`
 
 ### Download the backup
 
-Remove the previous restore directory:
+Run on Alirza1-3:
 
 ```bash
-sudo rm -rf /home/backup/restore
-```
+sudo install -d -o backup -g backup -m 0700 /home/backup/restore/loki-test
 
-Restore the latest Loki backup from the backup server:
-
-```bash
 sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
   rsync://Alirza1@backup.nexora.io/loki \
-  /home/backup/restore
+  /home/backup/restore/loki-test
 ```
 
-Verify that the restored directory contains:
+Verify:
 
-```text
-tsdb-shipper-active
-wal
+```bash
+sudo ls -lah /home/backup/restore/loki-test/
 ```
 
-### Restore Loki data
+Compare the restored files with the local backup, if that backup is still available:
+
+```bash
+sudo diff -qr /home/backup/loki /home/backup/restore/loki-test
+```
+
+### Restore the service
 
 Stop Loki:
 
@@ -210,50 +248,94 @@ Stop Loki:
 sudo systemctl stop loki
 ```
 
-Remove existing Loki operational data while keeping `/tmp/loki` itself:
+Preserve the current data:
 
 ```bash
-sudo find /tmp/loki -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+sudo mv /tmp/loki /tmp/loki-before-restore
 ```
 
-Copy the restored backup into Loki's data directory:
+Create a new directory:
 
 ```bash
-sudo cp -a /home/backup/restore/. /tmp/loki/
+sudo install -d -o loki -g nogroup -m 0755 /tmp/loki
 ```
 
-Restore the required ownership:
+Copy the restored backup:
 
 ```bash
+sudo cp -a /home/backup/restore/loki-test/. /tmp/loki/
 sudo chown -R loki:nogroup /tmp/loki
 ```
 
-Start Loki again:
+Start Loki:
 
 ```bash
 sudo systemctl start loki
 ```
 
-### Verify the restore
+### Verify recovery
 
-Check that Loki is running:
+Check service status:
 
 ```bash
-sudo systemctl status loki
+sudo systemctl is-active loki
 ```
 
 Check readiness:
 
 ```bash
-curl http://127.0.0.1:3100/ready
+curl -i http://localhost:3100/ready
 ```
 
-Loki may need a short initialization period before returning:
+Loki may initially return HTTP 503 while its ingester initializes.
 
-```text
-ready
+The expected final response is HTTP 200 with `ready`.
+
+Check available log labels:
+
+```bash
+curl -fsS http://localhost:3100/loki/api/v1/labels
 ```
 
-Open Grafana and increase the time range to at least 2 days.
+Query historical logs using the Loki API or Grafana.
 
-Verify that log entries from before the restore are visible. If the historical logs are present, the restore was successful.
+For a meaningful restoration test, query logs with timestamps preceding the backup.
+
+### Rollback
+
+If restoration fails:
+
+```bash
+sudo systemctl stop loki
+
+sudo mv /tmp/loki /tmp/loki-failed-restore
+
+sudo mv /tmp/loki-before-restore /tmp/loki
+
+sudo systemctl start loki
+```
+
+Verify readiness again.
+
+## 4. Restoration Test Results
+
+Manual restoration tests were completed on December 9, 2026.
+
+| Service | Verification | Result |
+|---|---|---|
+| MySQL | SQL import and table verification | Passed |
+| Prometheus | TSDB restoration and historical metrics | Passed |
+| Loki | Service restoration and historical log query | Passed |
+
+All three services were returned to their original working state after testing.
+
+## 5. Important Notes
+
+- Do not delete existing production data before confirming that a backup is usable.
+- Use separate restore directories for testing.
+- Preserve rollback directories until recovery is verified.
+- Duplicity uses `--no-encryption` in the current implementation.
+- Restoration commands should run on the appropriate VM.
+- Local paths under `/tmp` may be removed by system cleanup or reboot.
+- Use Ansible to restore service configurations where possible.
+- Automated periodic restoration testing has not been configured or verified.

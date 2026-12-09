@@ -6,7 +6,7 @@ global_defs {
 vrrp_script check_haproxy {
     script "/home/keepalived_script/check_haproxy.sh"
     interval 1
-    weight 20
+    weight -60
 }
 
 vrrp_instance VI_1 {
@@ -29,7 +29,7 @@ vrrp_instance VI_1 {
     }
 
     virtual_ipaddress {
-        {{ '192.168.' ~ ((hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[2] | int) + 58) ~ '.' ~ hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[3] }}/24 dev ens3
+        {{ keepalived_vip }}/24 dev ens3
     }
 
     track_script {

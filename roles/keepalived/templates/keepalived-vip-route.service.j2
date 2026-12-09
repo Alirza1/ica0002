@@ -1,0 +1,12 @@
+[Unit]
+Description=On-link route for Keepalived virtual IP
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ip route replace {{ keepalived_vip }}/32 dev ens3
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

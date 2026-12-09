@@ -111,9 +111,12 @@
     state: present
   loop:
     - alias: ns-1
-      target: "{{ dns_primary }}"
-    - alias: ns-2
       target: "{{ groups['dns_servers'] | reject('eq', dns_primary) | first }}"
+    - alias: ns-2
+      target: "{{ groups['dns_servers'] | reject('eq', dns_primary) | last }}"
+    - alias: ns-3
+      target: "{{ dns_primary }}"
+
   when: inventory_hostname == dns_primary
   no_log: true
 

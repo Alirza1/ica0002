@@ -1,4 +1,12 @@
 ---
+- name: Calculate Keepalived VIP
+  ansible.builtin.set_fact:
+    keepalived_vip: >-
+      {{ '192.168.' ~
+         ((hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[2] | int) + 58) ~
+         '.' ~
+         hostvars[groups['web_servers'][0]].ansible_facts.default_ipv4.address.split('.')[3] }}
+
 - name: Install Keepalived
   ansible.builtin.apt:
     name: keepalived
@@ -30,6 +38,22 @@
     group: root
     mode: '0600'
   notify: Restart Keepalived
+
+- name: Install Keepalived VIP route service
+  ansible.builtin.template:
+    src: keepalived-vip-route.service.j2
+    dest: /etc/systemd/system/keepalived-vip-route.service
+    owner: root
+    group: root
+    mode: '0644'
+  register: vip_route_unit
+
+- name: Enable and start Keepalived VIP route
+  ansible.builtin.systemd_service:
+    name: keepalived-vip-route.service
+    enabled: true
+    state: started
+    daemon_reload: true
 
 - name: Start and enable Keepalived
   ansible.builtin.service:

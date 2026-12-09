@@ -1,4 +1,4 @@
 search {{ startup_name }}
-{% for server in groups['dns_servers'] %}
+{% for server in groups['dns_servers'] if server != dns_primary %}
 nameserver {{ hostvars[server]['ansible_facts']['default_ipv4']['address'] }}
 {% endfor %}

@@ -1,4 +1,4 @@
-15 */12 * * * root rm -rf /home/backup/loki/* && cp -r /tmp/loki/tsdb-shipper-active /tmp/loki/wal /home/backup/loki/ && chown -R backup:backup /home/backup/loki
+15 */12 * * * root /usr/local/sbin/prepare-loki-backup
 
 30 0 * * 0 backup duplicity --no-encryption full /home/backup/loki/ rsync://Alirza1@backup.nexora.io/loki
 30 12 * * * backup duplicity --no-encryption incremental /home/backup/loki/ rsync://Alirza1@backup.nexora.io/loki

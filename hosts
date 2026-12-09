@@ -1,5 +1,25 @@
-Alirza1-1 ansible_host=193.40.157.25 ansible_port=1122 ansible_user=ubuntu
+Alirza1-1 ansible_host=193.40.157.25 ansible_port=30722 ansible_user=ubuntu
+Alirza1-2 ansible_host=193.40.157.25 ansible_port=39322 ansible_user=ubuntu
+Alirza1-3 ansible_host=193.40.157.25 ansible_port=29522 ansible_user=ubuntu
 
 [web_servers]
 Alirza1-1
+Alirza1-2
 
+[db_servers]
+Alirza1-1
+Alirza1-2
+
+[dns_servers]
+Alirza1-1
+Alirza1-2
+Alirza1-3
+
+[prometheus_servers]
+Alirza1-3
+
+[grafana_servers]
+Alirza1-3
+
+[loki_servers]
+Alirza1-3

@@ -32,6 +32,35 @@
         - inventory_hostname != mysql_host
         - replica_status.stdout | length > 0
 
+
+    - name: Check existing application tables on unconfigured replica
+      ansible.builtin.command:
+        argv:
+          - mysql
+          - -NBe
+          - >-
+            SELECT COUNT(*) FROM information_schema.tables
+            WHERE table_schema = '{{ mysql_database }}'
+            AND table_type = 'BASE TABLE'
+      register: existing_tables
+      changed_when: false
+      when:
+        - inventory_hostname != mysql_host
+        - replica_status.stdout | length == 0
+
+    - name: Protect existing replica data
+      ansible.builtin.assert:
+        that:
+          - existing_tables.stdout | int == 0
+        fail_msg: >-
+          Replica contains application tables but replication is
+          not configured. Refusing automatic initialization
+          to protect existing data.
+      when:
+        - inventory_hostname != mysql_host
+        - replica_status.stdout | length == 0
+
+
     - name: Bootstrap an unconfigured replica
       when:
         - inventory_hostname != mysql_host

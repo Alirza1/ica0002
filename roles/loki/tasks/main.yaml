@@ -38,6 +38,14 @@
     group: backup
     mode: '0700'
 
+- name: Install Loki backup preparation script
+  ansible.builtin.copy:
+    src: prepare-backup.sh
+    dest: /usr/local/sbin/prepare-loki-backup
+    owner: root
+    group: root
+    mode: '0700'
+
 - name: Configure Loki backup cron
   ansible.builtin.template:
     src: backup-cron.j2

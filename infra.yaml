@@ -9,11 +9,15 @@
   hosts: dns_servers
   roles:
     - bind
+  tags:
+    - dns
 
 - name: Configure DNS clients
   hosts: all
   roles:
     - resolver
+  tags:
+    - dns
 
 - name: Prometheus servers
   hosts: prometheus_servers
@@ -28,7 +32,9 @@
   tags:
     - mx
 
-- import_playbook: mysql-replication-bootstrap.yaml
+- ansible.builtin.import_playbook: mysql-replication-bootstrap.yaml
+  tags:
+    - mx
 
 - name: Web servers
   hosts: web_servers
@@ -56,9 +62,13 @@
   become: true
   roles:
     - haproxy
+  tags:
+    - haproxy
 
 - name: Keepalived servers
   hosts: web_servers
   become: true
   roles:
+    - keepalived
+  tags:
     - keepalived

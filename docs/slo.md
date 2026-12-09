@@ -26,15 +26,19 @@ The availability SLI is calculated as:
 
 SLI Implementations:
 
-Nginx access logs are used to record requests to the Agama application.
+HAProxy request logs are collected and stored in Loki.
 
-The logs are collected by Alloy and stored in Loki.
+The Grafana Main dashboard uses a LogQL query to calculate average request latency from these logs.
 
-The availability can be calculated in Grafana with a LogQL query based on the HTTP status code.
+The current latency panel measures average request latency. It does not directly calculate the percentage of requests completed within 500 ms.
+
+To verify the defined 95% latency SLO, an additional LogQL query must calculate the proportion of valid requests whose latency is below 500 ms.
 
 SLO:
 
-At least 99% of valid requests to the main Agama page should return an HTTP 2xx or 3xx response during a 30-day measurement window.
+At least 95% of valid Agama requests should complete within 500 ms during a 30-day measurement window.
+
+Status: Defined objective. Full SLO compliance monitoring is not yet implemented.
 
 ---
 

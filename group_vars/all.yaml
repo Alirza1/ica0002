@@ -67,7 +67,7 @@ dns_allowed_networks:
   - 127.0.0.0/8
   - 172.17.0.0/16
 
-dns_primary: Alirza1-2
+dns_primary: Alirza1-3
 
 dns_transfer_secret: !vault |
           $ANSIBLE_VAULT;1.1;AES256
