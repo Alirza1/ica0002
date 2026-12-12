@@ -46,37 +46,86 @@ sudo ls -lh /home/backup/restore/mysql-test/agama.sql
 
 ### Test database restoration
 
-For a non-destructive test, import the backup into a separate database:
+The SQL backup includes `CREATE DATABASE` and `USE agama` statements. These statements must be excluded when importing into a separate test database to avoid modifying the production database.
+
+Perform this test on the MySQL primary (Alirza1-1), using the downloaded SQL dump.
+
+Create a temporary database:
 
 ```bash
 sudo mysql -e "CREATE DATABASE agama_restore_test"
-sudo mysql agama_restore_test < /home/backup/restore/mysql-test/agama.sql
 ```
 
-Inspect the restored data:
+Import the backup into the temporary database, excluding statements that select or create the production database:
+
+```bash
+sed -e '/^CREATE DATABASE /d' \
+    -e '/^USE `agama`;/d' \
+    /home/backup/restore/mysql-test/agama.sql | \
+    sudo mysql agama_restore_test
+```
+
+Verify the restored tables and records:
 
 ```bash
 sudo mysql -e "SHOW TABLES FROM agama_restore_test"
 sudo mysql -e "SELECT COUNT(*) FROM agama_restore_test.item"
 ```
 
-The table names and contents should match the database backup.
+Confirm that the restored data matches the expected backup contents.
 
-After verification, the temporary test database can be removed:
+Remove the temporary database after successful verification:
 
 ```bash
 sudo mysql -e "DROP DATABASE agama_restore_test"
 ```
 
+This test database is created on the primary and its changes may replicate to the secondary. The production `agama` database must remain unchanged.
+
 ### Production recovery
 
-To recover the production database, restore the verified SQL dump on the intended primary database server, Alirza1-1.
+If the `agama` database is accidentally deleted, recover it from a valid Duplicity backup created before the incident.
 
-Before importing, stop application writes and preserve the current database state.
+Perform the recovery on Alirza1-1, the MySQL primary.
 
-Do not import directly into the live database during a routine restoration test.
+Before restoring, stop application writes and confirm the current database state. Do not overwrite an existing populated database.
 
-After recovery, verify the application and confirm MySQL replication status on Alirza1-2.
+Download the backup to a new, empty directory:
+
+```bash
+sudo install -d -o backup -g backup -m 0700 /home/backup/restore/mysql-recovery
+
+sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
+  rsync://Alirza1@backup.nexora.io/mysql \
+  /home/backup/restore/mysql-recovery
+```
+
+Verify that `agama.sql` exists and contains the expected database structure.
+
+If the production database has been completely dropped, import the backup:
+
+```bash
+sudo sh -c 'mysql < /home/backup/restore/mysql-recovery/agama.sql'
+```
+
+The SQL dump includes database creation and selection statements, allowing it to recreate the missing database.
+
+Verify the restored data:
+
+```bash
+sudo mysql -e "SHOW TABLES FROM agama"
+sudo mysql -e "SELECT COUNT(*) FROM agama.item"
+```
+
+Check replication on Alirza1-2:
+
+```bash
+sudo mysql -e "SHOW REPLICA STATUS\G"
+```
+
+Finally, verify that the Agama application works and that its previously saved data is accessible.
+
+If the application or Ansible has already recreated tables, inspect the database before importing. A direct import into existing tables may fail or overwrite data.
 
 ## 2. Prometheus Restoration
 

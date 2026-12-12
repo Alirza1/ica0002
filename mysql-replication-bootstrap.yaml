@@ -18,6 +18,19 @@
           - SHOW REPLICA STATUS\G
       register: replica_status
       changed_when: false
+      retries: 18
+      delay: 5
+      until: >-
+        replica_status.rc == 0 and
+        (
+          (replica_status.stdout | trim | length == 0)
+          or
+          (
+            'Replica_IO_Running: Yes' in replica_status.stdout
+            and
+            'Replica_SQL_Running: Yes' in replica_status.stdout
+          )
+        )
       when: inventory_hostname != mysql_host
 
     - name: Refuse to overwrite an unhealthy configured replica

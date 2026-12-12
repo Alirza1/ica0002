@@ -168,3 +168,13 @@
   no_log: true
   tags:
     - rotation
+
+- name: Install safe Agama database backup script
+  ansible.builtin.copy:
+    src: backup-agama.sh
+    dest: /usr/local/sbin/backup-agama
+    owner: root
+    group: root
+    mode: '0755'
+  become: true
+  when: inventory_hostname == mysql_backup_host
