@@ -1,0 +1,17 @@
+- [x] All tests are passing
+- [x] Backup cron schedule matches with docs/backup_sla.md
+- [x] docs/backup_sla.md and docs/backup_restore.md cover the 3-VM setup
+- [ ] Backups are restorable following docs/backup_restore.md word for word
+- [ ] Last scheduled backup has succeeded for every service (MySQL, Prometheus, Loki), corresponding metrics are shown in Grafana
+- [x] SLI dashboard matches with docs/slo.md
+- [x] Stopped HAProxy/Docker/Keepalived service on VM-1 or VM-2 doesn't affect Agama availability
+- [x] Agama works with only single Agama container running on VM-1 or VM-2
+- [x] Stopped MySQL can be fixed with single ansible-playbook run
+- [x] Failed MySQL with invalid config can be fixed with single ansible-playbook run
+- [x] Name resolution works if primary DNS is stopped
+- [x] Stopped primary DNS can be fixed with single ansible-playbook run
+- [x] Name resolution works if ANY secondary DNS is stopped
+- [x] git log -G "passw|secret|token" -i -p -U0 | grep -iE "(passw|secret|token)" doesn't show any active passwords
+- [x] Files created with "no_log: true" are not world-readable
+- [x] Keepalived doesn't have "security violations" in logs
+- [x] Grafana shows the actual state of each component in one screen
