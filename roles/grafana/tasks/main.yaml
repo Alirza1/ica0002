@@ -14,6 +14,8 @@
     owner: '472'
     mode: '0400'
   notify: Restart Grafana container
+  no_log: true
+  diff: false
 
 - name: Provision dashboard provider
   ansible.builtin.template:
@@ -67,6 +69,55 @@
 
 - name: Apply Grafana configuration changes
   ansible.builtin.meta: flush_handlers
+
+- name: Wait for Grafana API
+  ansible.builtin.uri:
+    url: "http://localhost:{{ grafana_port }}/grafana/api/health"
+    status_code: 200
+  register: grafana_health
+  until: grafana_health.status == 200
+  retries: 15
+  delay: 2
+
+- name: Check Grafana administrator credentials
+  ansible.builtin.uri:
+    url: "http://localhost:{{ grafana_port }}/grafana/api/user"
+    user: admin
+    password: "{{ grafana_admin_password | trim }}"
+    force_basic_auth: true
+    status_code:
+      - 200
+      - 401
+  register: grafana_admin_auth
+  changed_when: false
+  no_log: true
+
+- name: Rotate default Grafana administrator password
+  ansible.builtin.uri:
+    url: "http://localhost:{{ grafana_port }}/grafana/api/user/password"
+    method: PUT
+    user: admin
+    password: admin
+    force_basic_auth: true
+    body_format: json
+    body:
+      oldPassword: admin
+      newPassword: "{{ grafana_admin_password | trim }}"
+      confirmNew: "{{ grafana_admin_password | trim }}"
+    status_code: 200
+  when: grafana_admin_auth.status == 401
+  changed_when: true
+  no_log: true
+
+- name: Verify Grafana administrator credentials
+  ansible.builtin.uri:
+    url: "http://localhost:{{ grafana_port }}/grafana/api/user"
+    user: admin
+    password: "{{ grafana_admin_password | trim }}"
+    force_basic_auth: true
+    status_code: 200
+  changed_when: false
+  no_log: true
 
 - name: Create Grafana DNS CNAME
   community.general.nsupdate:
