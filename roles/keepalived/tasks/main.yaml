@@ -64,12 +64,12 @@
 - name: Download Keepalived exporter v1.7.1
   ansible.builtin.get_url:
     url: https://github.com/mehdy/keepalived-exporter/releases/download/v1.7.1/keepalived-exporter_1.7.1_linux_amd64.tar.gz
-    dest: /tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
+    dest: /var/tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
     mode: '0644'
 
 - name: Extract Keepalived exporter
   ansible.builtin.unarchive:
-    src: /tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
+    src: /var/tmp/keepalived-exporter_1.7.1_linux_amd64.tar.gz
     dest: /usr/local/bin/
     remote_src: true
     include:

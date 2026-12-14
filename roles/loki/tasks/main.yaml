@@ -56,7 +56,7 @@
 
 - name: Create Loki DNS CNAME
   community.general.nsupdate:
-    server: "127.0.0.1"
+    server: "localhost"
     key_name: "nsupdate.key"
     key_secret: "{{ dns_update_secret }}"
     key_algorithm: "hmac-sha256"

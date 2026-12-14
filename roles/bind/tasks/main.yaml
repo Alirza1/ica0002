@@ -68,7 +68,7 @@
 
 - name: Create VM DNS A records
   community.general.nsupdate:
-    server: "127.0.0.1"
+    server: "localhost"
     key_name: "nsupdate.key"
     key_secret: "{{ dns_update_secret }}"
     key_algorithm: "hmac-sha256"
@@ -84,7 +84,7 @@
 
 - name: Create backup DNS A record
   community.general.nsupdate:
-    server: "127.0.0.1"
+    server: "localhost"
     key_name: "nsupdate.key"
     key_secret: "{{ dns_update_secret }}"
     key_algorithm: "hmac-sha256"
@@ -99,7 +99,7 @@
 
 - name: Create DNS server CNAME records
   community.general.nsupdate:
-    server: "127.0.0.1"
+    server: "localhost"
     key_name: "nsupdate.key"
     key_secret: "{{ dns_update_secret }}"
     key_algorithm: "hmac-sha256"
@@ -122,7 +122,7 @@
 
 - name: Create VM DNS PTR records
   community.general.nsupdate:
-    server: "127.0.0.1"
+    server: "localhost"
     key_name: "nsupdate.key"
     key_secret: "{{ dns_update_secret }}"
     key_algorithm: "hmac-sha256"

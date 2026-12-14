@@ -7,7 +7,8 @@ server:
   grpc_server_max_concurrent_streams: 1000
 
 common:
-  instance_addr: 127.0.0.1
+  instance_interface_names:
+    - "{{ ansible_facts['default_ipv4']['interface'] }}"
   path_prefix: /tmp/loki
   storage:
     filesystem:

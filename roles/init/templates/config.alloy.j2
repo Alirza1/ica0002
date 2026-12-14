@@ -32,7 +32,7 @@ loki.source.file "nginx" {
 {% if 'web_servers' in group_names %}
 loki.source.syslog "haproxy" {
   listener {
-    address       = "127.0.0.1:1514"
+    address       = "localhost:1514"
     protocol      = "udp"
     syslog_format = "rfc5424"
 

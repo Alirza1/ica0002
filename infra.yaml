@@ -3,7 +3,8 @@
   hosts: all
   become: true
   roles:
-    - init
+    - role: init
+      tags: init
 
 - name: DNS servers
   hosts: dns_servers
@@ -21,54 +22,67 @@
 
 - name: Prometheus servers
   hosts: prometheus_servers
+  become: true
   roles:
-    - prometheus
-    - nginx
+    - role: prometheus
+      tags: prometheus
+
+    - role: nginx
+      tags: nginx
 
 - name: Database servers
   hosts: db_servers
   roles:
-    - mysql
-  tags:
-    - mx
+    - role: mysql
+      tags:
+        - mx
+        - mysql
 
 - ansible.builtin.import_playbook: mysql-replication-bootstrap.yaml
   tags:
     - mx
+    - mysql
 
 - name: Web servers
   hosts: web_servers
   roles:
-    - docker
-    - agama
-    - nginx
-  tags:
-    - mx
+    - role: docker
+      tags: docker
+
+    - role: agama
+      tags: agama
+
+    - role: nginx
+      tags: nginx
 
 - name: Grafana servers
   hosts: grafana_servers
   roles:
-    - docker
-    - grafana
-    - nginx
+    - role: docker
+      tags: docker
+
+    - role: grafana
+      tags: grafana
+
+    - role: nginx
+      tags: nginx
 
 - name: Loki servers
   hosts: loki_servers
   roles:
-    - loki
+    - role: loki
+      tags: loki
 
 - name: HAProxy servers
   hosts: web_servers
   become: true
   roles:
-    - haproxy
-  tags:
-    - haproxy
+    - role: haproxy
+      tags: haproxy
 
 - name: Keepalived servers
   hosts: web_servers
   become: true
   roles:
-    - keepalived
-  tags:
-    - keepalived
+    - role: keepalived
+      tags: keepalived

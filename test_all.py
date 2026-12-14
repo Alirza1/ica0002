@@ -60,14 +60,17 @@ web_servers = {
     'services': [],
 }
 
-lab = int(os.environ.get('LAB', 14))
+lab = int(os.environ.get('LAB', 15))
 
 if lab == 2:
     web_servers['files'].append('/usr/bin/nginx:::')
     web_servers['html_patterns'].append('Welcome to nginx!')  # 2.4
 
 if lab >= 2:
-    repo['files'].append('roles/nginx/tasks/main.yaml')  # 2.4
+    repo['files'] += [
+        'roles/nginx/tasks/main.yaml',  # 2.4
+        'run-tests.sh',  # 2.5
+    ]
 
 if lab == 3:
     repo['files'] += [
@@ -195,6 +198,13 @@ if lab >= 13:
     repo['files'] += [
         'roles/haproxy/tasks/main.yaml',
         'roles/keepalived/tasks/main.yaml',
+    ]
+
+if lab >= 15:
+    repo['files'] += [
+        'name.txt',
+        'pre-exam.sh',
+        'pre_exam.txt',
     ]
 
 
@@ -460,7 +470,7 @@ if lab >= 6:
 
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_node_exists(host):
-        assert_prometheus_target_exists(host, 'node', 2)  # 6.2, 6.4
+        assert_prometheus_target_exists(host, 'node', 2 if lab < 15 else 3)  # 6.2, 6.4
 
 if lab >= 7:
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
@@ -470,7 +480,7 @@ if lab >= 7:
 
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_bind_exists(host):
-        assert_prometheus_target_exists(host, 'bind', 1 if lab < 14 else 2)  # 7.2
+        assert_prometheus_target_exists(host, 'bind', 1 if lab < 14 else 2 if lab < 15 else 3)  # 7.2
 
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_mysql_exists(host):
@@ -478,12 +488,12 @@ if lab >= 7:
 
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_nginx_exists(host):
-        assert_prometheus_target_exists(host, 'nginx', 2)  # 7.3
+        assert_prometheus_target_exists(host, 'nginx', 2 if lab < 15 else 1)  # 7.3
 
 if lab >= 8:
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_alloy_exists(host):
-        assert_prometheus_target_exists(host, 'alloy', 2)  # 8.4
+        assert_prometheus_target_exists(host, 'alloy', 2 if lab < 15 else 3)  # 8.4
 
     @pytest.mark.parametrize('host', get_hosts('prometheus_servers'))
     def test_prometheus_target_loki_exists(host):
@@ -661,7 +671,7 @@ if 11 >= lab >= 3:
     def test_uwsgi_is_listening(host):
         assert_process_is_listening(host, 'uwsgi@tcp://127.0.0.1:5000')  # 3.3
 
-if lab >= 2:
+if 12 >= lab >= 2:
     @pytest.mark.parametrize('host', get_hosts('web_servers'))
     @pytest.mark.parametrize('content', sorted(set(web_servers['html_patterns'])))
     def test_web_server_html_content(host, content):
@@ -744,6 +754,11 @@ if lab >= 13:
     @pytest.mark.parametrize('host', get_hosts('web_servers'))
     def test_keepalived_up_metric_is_1(host):
         assert_web_page_has_content(host, 'http://localhost:9165/metrics', 'keepalived_up 1')  # 13.5
+
+    @pytest.mark.parametrize('host', get_hosts('web_servers'))
+    @pytest.mark.parametrize('content', sorted(set(web_servers['html_patterns'])))
+    def test_web_server_html_content(host, content):
+        assert_web_page_has_content(host, 'http://localhost:88', content)
 
 
 #

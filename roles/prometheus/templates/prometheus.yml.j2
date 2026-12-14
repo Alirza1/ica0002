@@ -36,9 +36,17 @@ scrape_configs:
   - job_name: 'nginx'
     static_configs:
       - targets:
-{% for host in groups['all'] %}
+{% for host in groups['prometheus_servers'] %}
           - '{{ host }}:9113'
 {% endfor %}
+
+  - job_name: 'nginx_web'
+    static_configs:
+      - targets:
+{% for host in groups['web_servers'] %}
+          - '{{ host }}:9113'
+{% endfor %}
+
   - job_name: 'alloy'
     static_configs:
       - targets:

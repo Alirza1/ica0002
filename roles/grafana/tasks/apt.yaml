@@ -73,13 +73,13 @@
 
 - name: Wait for Grafana
   ansible.builtin.wait_for:
-    host: 127.0.0.1
+    host: localhost
     port: 3000
     timeout: 30
 
 - name: Create Grafana user
   ansible.builtin.uri:
-    url: http://127.0.0.1:3000/api/admin/users
+    url: http://localhost:3000/api/admin/users
     method: POST
     user: admin
     password: admin
@@ -98,7 +98,7 @@
 
 - name: Add Grafana user to Main organization
   ansible.builtin.uri:
-    url: http://127.0.0.1:3000/api/orgs/1/users
+    url: http://localhost:3000/api/orgs/1/users
     method: POST
     user: admin
     password: admin

@@ -30,7 +30,7 @@
   ansible.builtin.copy:
     dest: /etc/default/prometheus-haproxy-exporter
     content: |
-      ARGS="--haproxy.scrape-uri=http://127.0.0.1:8088/stats;csv --web.listen-address=:9101"
+      ARGS="--haproxy.scrape-uri=http://localhost:8088/stats;csv --web.listen-address=:9101"
     owner: root
     group: root
     mode: '0644'
