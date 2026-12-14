@@ -1,390 +1,301 @@
 # Backup and Restore Procedure
 
-This document describes how to recover MySQL, Prometheus, and Loki using backups stored on `backup.nexora.io`.
+Backups are stored on `backup.nexora.io` using Duplicity. The local backup user is `backup`; the remote account is `Alirza1`. The backup files are not encrypted by Duplicity.
 
 ## Infrastructure
 
-| VM | Services |
-|---|---|
-| Alirza1-1 | MySQL primary, Agama, HAProxy, Keepalived |
-| Alirza1-2 | MySQL replica, Agama, HAProxy, Keepalived |
-| Alirza1-3 | Prometheus, Loki, Grafana |
+| VM | Services | Backup responsibility |
+|---|---|---|
+| Alirza1-1 | MySQL primary, Agama, HAProxy, Keepalived, secondary DNS | MySQL restoration |
+| Alirza1-2 | MySQL replica, Agama, HAProxy, Keepalived, secondary DNS | MySQL dump and upload |
+| Alirza1-3 | Prometheus, Loki, Grafana, primary DNS | Prometheus and Loki backup and restoration |
 
-All infrastructure is managed using Ansible.
+Run the commands on the indicated VM in a single Bash session per procedure (`sudo -i` first). Stop on any unexpected error. Do not run these tests during scheduled backup preparation or upload. See `docs/backup_sla.md` for the schedule. Check free space with `df -h /` before downloading or copying data.
 
-The backup account is `backup`. Remote backups use the `Alirza1` account.
+## 1. MySQL restoration
 
-## 1. MySQL Restoration
+MySQL dumps are prepared on Alirza1-2 by `/usr/local/sbin/backup-agama` and uploaded to `rsync://Alirza1@backup.nexora.io/mysql`. Restore directly on Alirza1-1.
 
-### Backup source
+### Download and inspect the backup
 
-MySQL backups are prepared on Alirza1-2 using `mysqldump` and uploaded using Duplicity.
-
-Remote destination:
-
-`rsync://Alirza1@backup.nexora.io/mysql`
-
-### Download the backup
-
-Run on Alirza1-2:
+On Alirza1-1:
 
 ```bash
-sudo install -d -o backup -g backup -m 0700 /home/backup/restore/mysql-test
-
+sudo -i
+DIR=$(mktemp -d /home/backup/mysql-restore.XXXXXX)
+chown backup:backup "$DIR"
 sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
-  rsync://Alirza1@backup.nexora.io/mysql \
-  /home/backup/restore/mysql-test
+  rsync://Alirza1@backup.nexora.io/mysql "$DIR"
+ls -lh "$DIR/agama.sql"
+grep -nEi 'CREATE DATABASE|DROP DATABASE|^USE |CREATE TABLE|DROP TABLE|INSERT INTO|Dump completed' "$DIR/agama.sql"
 ```
 
-The restored directory should contain `agama.sql`.
+Check that the dump is complete, contains the `item` table and refers to `agama`. The tested dump contained unqualified table names and separate `CREATE DATABASE` and `USE` statements. Stop if a different dump contains other database-changing statements or qualified production table names; review it before importing.
 
-Verify:
+### Test restoration without overwriting production
+
+Record the production row count and checksum:
 
 ```bash
-sudo ls -lh /home/backup/restore/mysql-test/agama.sql
+mysql -e 'SELECT COUNT(*) FROM agama.item; CHECKSUM TABLE agama.item;'
 ```
 
-### Test database restoration
-
-The SQL backup includes `CREATE DATABASE` and `USE agama` statements. These statements must be excluded when importing into a separate test database to avoid modifying the production database.
-
-Perform this test on the MySQL primary (Alirza1-1), using the downloaded SQL dump.
-
-Create a temporary database:
+Create a new test database (stop if it already exists). Remove the database creation and selection statements from the inspected dump so that the import targets only the test database:
 
 ```bash
-sudo mysql -e "CREATE DATABASE agama_restore_test"
+mysql -e 'CREATE DATABASE agama_restore_test;'
+set -o pipefail
+sed -e '/^CREATE DATABASE /d' -e '/^USE /d' "$DIR/agama.sql" | mysql agama_restore_test
+mysql -e 'SHOW TABLES FROM agama_restore_test; SELECT COUNT(*) FROM agama_restore_test.item;'
+mysql -e 'SELECT COUNT(*) FROM agama.item; CHECKSUM TABLE agama.item;'
 ```
 
-Import the backup into the temporary database, excluding statements that select or create the production database:
+The `item` table must exist and its record count must match the inspected backup, not necessarily the current production count. Live application writes can change the production count or checksum during the test.
+
+On Alirza1-2, verify replication:
 
 ```bash
-sed -e '/^CREATE DATABASE /d' \
-    -e '/^USE `agama`;/d' \
-    /home/backup/restore/mysql-test/agama.sql | \
-    sudo mysql agama_restore_test
+sudo mysql -e 'SHOW REPLICA STATUS\G' | grep -E 'Replica_IO_Running:|Replica_SQL_Running:|Seconds_Behind_Source:|Last_IO_Errno:|Last_SQL_Errno:'
+sudo mysql -e 'SELECT COUNT(*) FROM agama.item; CHECKSUM TABLE agama.item;'
 ```
 
-Verify the restored tables and records:
+Both replication threads should report `Yes`, lag should return to zero and both error numbers should be zero. Compare production checksums once concurrent writes have settled. Verify the Agama application through its normal access URL.
+
+On Alirza1-1, remove only the test database and downloaded test copy:
 
 ```bash
-sudo mysql -e "SHOW TABLES FROM agama_restore_test"
-sudo mysql -e "SELECT COUNT(*) FROM agama_restore_test.item"
+mysql -e 'DROP DATABASE agama_restore_test;'
+rm -rf -- "$DIR"
 ```
 
-Confirm that the restored data matches the expected backup contents.
-
-Remove the temporary database after successful verification:
+On each database server verify that the test database is gone:
 
 ```bash
-sudo mysql -e "DROP DATABASE agama_restore_test"
+sudo mysql -e "SHOW DATABASES LIKE 'agama_restore_test';"
 ```
 
-This test database is created on the primary and its changes may replicate to the secondary. The production `agama` database must remain unchanged.
+The command should return no database after replication catches up.
 
-### Production recovery
+### Production recovery (only if the database is missing)
 
-If the `agama` database is accidentally deleted, recover it from a valid Duplicity backup created before the incident.
+This is an incident recovery procedure, not part of the non-destructive restoration test. Perform it on Alirza1-1. Prevent application writes on both web servers before importing (stop the Agama containers on both hosts and record which containers were running). Inspect the database state with `sudo mysql -e 'SHOW DATABASES;'`. Do not import over a populated database. If the database exists, investigate and choose a suitable recovery procedure first.
 
-Perform the recovery on Alirza1-1, the MySQL primary.
-
-Before restoring, stop application writes and confirm the current database state. Do not overwrite an existing populated database.
-
-Download the backup to a new, empty directory:
+Download into a fresh directory using the download commands above. If the newest backup is after the incident, select a known good backup before the incident using Duplicity's `--time` option. Inspect the dump before importing. If `agama` has been completely dropped, import the original, unfiltered dump as root:
 
 ```bash
-sudo install -d -o backup -g backup -m 0700 /home/backup/restore/mysql-recovery
+mysql < "$DIR/agama.sql"
+mysql -e 'SHOW TABLES FROM agama; SELECT COUNT(*) FROM agama.item;'
+```
 
+Verify replication on Alirza1-2 using the commands above. Once the database is healthy, start the previously stopped Agama containers (or use `ansible-playbook infra.yaml --tags agama` on the controller) and verify application access and recovered records. Do not reset replication or overwrite existing data as part of this procedure.
+
+## 2. Prometheus restoration
+
+Prometheus runs on Alirza1-3. Scheduled snapshots are created through the administrative API and uploaded from `/var/lib/prometheus/metrics2/snapshots/` to `rsync://Alirza1@backup.nexora.io/prometheus`.
+
+### Download and inspect the snapshot
+
+On Alirza1-3:
+
+```bash
+sudo -i
+DIR=$(mktemp -d /home/backup/prometheus-restore.XXXXXX)
+chown backup:backup "$DIR"
 sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
-  rsync://Alirza1@backup.nexora.io/mysql \
-  /home/backup/restore/mysql-recovery
+  rsync://Alirza1@backup.nexora.io/prometheus "$DIR"
+du -sh "$DIR"
+df -h /
+ls -lah "$DIR"
+SNAPSHOT=$(find "$DIR" -mindepth 1 -maxdepth 1 -type d | sort | tail -n 1)
+test -n "$SNAPSHOT"
+find "$SNAPSHOT" -name meta.json
 ```
 
-Verify that `agama.sql` exists and contains the expected database structure.
-
-If the production database has been completely dropped, import the backup:
+Inspect block time ranges and sample counts:
 
 ```bash
-sudo sh -c 'mysql < /home/backup/restore/mysql-recovery/agama.sql'
+python3 - "$SNAPSHOT" <<'PY'
+import json, sys
+from pathlib import Path
+from datetime import datetime, timezone
+for p in sorted(Path(sys.argv[1]).rglob('meta.json')):
+    d = json.loads(p.read_text())
+    start = datetime.fromtimestamp(d['minTime']/1000, timezone.utc)
+    end = datetime.fromtimestamp(d['maxTime']/1000, timezone.utc)
+    print(p.parent.name, start, end, 'samples:', d['stats']['numSamples'])
+PY
 ```
 
-The SQL dump includes database creation and selection statements, allowing it to recreate the missing database.
-
-Verify the restored data:
+Confirm the selected snapshot contains TSDB blocks with samples. If it does not, inspect another valid snapshot. Confirm the effective service storage path:
 
 ```bash
-sudo mysql -e "SHOW TABLES FROM agama"
-sudo mysql -e "SELECT COUNT(*) FROM agama.item"
+curl -fsS http://localhost:9090/prometheus/api/v1/status/flags | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["storage.tsdb.path"])'
 ```
 
-Check replication on Alirza1-2:
+The expected path is `/var/lib/prometheus/metrics2/`.
+
+### Establish a historical query baseline
+
+Choose a UTC timestamp inside one of the restored block ranges, preferably from before the current TSDB began collecting data. The following timestamp was used successfully for the December 13 backup; change it for a different backup if necessary.
 
 ```bash
-sudo mysql -e "SHOW REPLICA STATUS\G"
+QUERY_TIME=2026-12-12T19:00:00Z
+curl -fsSG http://localhost:9090/prometheus/api/v1/query \
+  --data-urlencode 'query=count(up)' --data-urlencode "time=$QUERY_TIME"
 ```
-
-Finally, verify that the Agama application works and that its previously saved data is accessible.
-
-If the application or Ansible has already recreated tables, inspect the database before importing. A direct import into existing tables may fail or overwrite data.
-
-## 2. Prometheus Restoration
-
-### Backup source
-
-Prometheus runs on Alirza1-3.
-
-A scheduled API request creates Prometheus TSDB snapshots.
-
-The snapshot directory is:
-
-`/var/lib/prometheus/metrics2/snapshots/`
-
-Remote destination:
-
-`rsync://Alirza1@backup.nexora.io/prometheus`
-
-### Download the backup
-
-Run on Alirza1-3:
-
-```bash
-sudo install -d -o backup -g backup -m 0700 /home/backup/restore/prometheus-test
-
-sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
-  rsync://Alirza1@backup.nexora.io/prometheus \
-  /home/backup/restore/prometheus-test
-```
-
-Verify the restored snapshot:
-
-```bash
-sudo ls -lah /home/backup/restore/prometheus-test/
-```
-
-Identify the timestamped snapshot directory.
 
 ### Restore the service
 
-Stop Prometheus:
+Preserve the current TSDB. Stop if the rollback directory already exists. Run each command successfully before proceeding to the next:
 
 ```bash
-sudo systemctl stop prometheus
-```
-
-Preserve the existing TSDB directory:
-
-```bash
-sudo mv /var/lib/prometheus/metrics2 \
-  /var/lib/prometheus/metrics2-before-restore
-```
-
-Create a new data directory:
-
-```bash
-sudo install -d -o prometheus -g prometheus \
-  /var/lib/prometheus/metrics2
-```
-
-Copy the restored snapshot contents:
-
-```bash
-sudo cp -a /home/backup/restore/prometheus-test/<snapshot-id>/. \
-  /var/lib/prometheus/metrics2/
-```
-
-Replace `<snapshot-id>` with the actual restored snapshot directory name.
-
-Restore ownership:
-
-```bash
-sudo chown -R prometheus:prometheus /var/lib/prometheus/metrics2
-```
-
-Start Prometheus:
-
-```bash
-sudo systemctl start prometheus
+test ! -e /var/lib/prometheus/metrics2-before-restore
+systemctl stop prometheus
+mv /var/lib/prometheus/metrics2 /var/lib/prometheus/metrics2-before-restore
+install -d -o prometheus -g prometheus -m 0755 /var/lib/prometheus/metrics2
+cp -a "$SNAPSHOT/." /var/lib/prometheus/metrics2/
+chown -R prometheus:prometheus /var/lib/prometheus/metrics2
+systemctl start prometheus
 ```
 
 ### Verify recovery
 
-Check the service:
-
 ```bash
-sudo systemctl is-active prometheus
-```
-
-Check readiness:
-
-```bash
+systemctl is-active prometheus
 curl -fsS http://localhost:9090/prometheus/-/ready
+curl -fsSG http://localhost:9090/prometheus/api/v1/query \
+  --data-urlencode 'query=count(up)' --data-urlencode "time=$QUERY_TIME"
 ```
 
-Verify historical metrics using the Prometheus API or Grafana.
+The historical query must return data from the selected backup interval. A successful service start alone is not proof of data recovery. `count(up)` counts series, not healthy targets.
 
-A successful service start alone does not prove that historical metrics were restored.
+### Return original data after a test, or roll back a failed restore
 
-### Rollback
-
-If restoration fails:
+Keep the recovered TSDB active for an actual incident recovery. For a test, return the original TSDB to preserve newer metrics. If recovery fails, the same procedure can return the original TSDB (provided it was successfully moved to the rollback path).
 
 ```bash
-sudo systemctl stop prometheus
-
-sudo mv /var/lib/prometheus/metrics2 \
-  /var/lib/prometheus/metrics2-failed-restore
-
-sudo mv /var/lib/prometheus/metrics2-before-restore \
-  /var/lib/prometheus/metrics2
-
-sudo systemctl start prometheus
+test -d /var/lib/prometheus/metrics2-before-restore
+test ! -e /var/lib/prometheus/metrics2-restoration-test
+systemctl stop prometheus
+mv /var/lib/prometheus/metrics2 /var/lib/prometheus/metrics2-restoration-test
+mv /var/lib/prometheus/metrics2-before-restore /var/lib/prometheus/metrics2
+systemctl start prometheus
+systemctl is-active prometheus
+curl -fsS http://localhost:9090/prometheus/-/ready
+curl -fsSG http://localhost:9090/prometheus/api/v1/query --data-urlencode 'query=sum(up)'
 ```
 
-Confirm that the service returns to a healthy state.
-
-## 3. Loki Restoration
-
-### Backup source
-
-Loki runs on Alirza1-3.
-
-The backup preparation script is:
-
-`/usr/local/sbin/prepare-loki-backup`
-
-The script temporarily stops Loki, copies its data, and restarts the service.
-
-The local backup contains:
-
-- `chunks`
-- `rules`
-- `tsdb-shipper-active`
-- `wal`
-
-Remote destination:
-
-`rsync://Alirza1@backup.nexora.io/loki`
-
-### Download the backup
-
-Run on Alirza1-3:
+If the replacement data directory was never created, skip moving it and return the preserved original directly. Once the original service and its monitoring targets are verified healthy, remove only the temporary test copies:
 
 ```bash
-sudo install -d -o backup -g backup -m 0700 /home/backup/restore/loki-test
+rm -rf -- /var/lib/prometheus/metrics2-restoration-test "$DIR"
+```
 
+## 3. Loki restoration
+
+Loki runs on Alirza1-3. `/usr/local/sbin/prepare-loki-backup` stops Loki briefly, copies its data, restarts the service and publishes the prepared backup under `/home/backup/loki`. Duplicity uploads it to `rsync://Alirza1@backup.nexora.io/loki`.
+
+### Download and inspect the backup
+
+On Alirza1-3:
+
+```bash
+sudo -i
+DIR=$(mktemp -d /home/backup/loki-restore.XXXXXX)
+chown backup:backup "$DIR"
 sudo -u backup duplicity --no-encryption --no-restore-ownership restore \
-  rsync://Alirza1@backup.nexora.io/loki \
-  /home/backup/restore/loki-test
+  rsync://Alirza1@backup.nexora.io/loki "$DIR"
+du -sh "$DIR"
+df -h /
+ls -lah "$DIR"
+for d in chunks rules tsdb-shipper-active wal; do test -d "$DIR/$d" || echo "Missing: $d"; done
 ```
 
-Verify:
+Check that all four expected directories are present before proceeding. The service storage path is `/tmp/loki`, with ownership `loki:nogroup`.
+
+### Establish a historical query baseline
+
+Choose a time range covered by the selected backup. These timestamps were verified with the December 13 backup; adjust for a different backup if necessary.
 
 ```bash
-sudo ls -lah /home/backup/restore/loki-test/
-```
-
-Compare the restored files with the local backup, if that backup is still available:
-
-```bash
-sudo diff -qr /home/backup/loki /home/backup/restore/loki-test
+START=2026-12-12T18:00:00Z
+END=2026-12-12T19:00:00Z
+curl -fsSG http://localhost:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={job="syslog"}' \
+  --data-urlencode "start=$START" --data-urlencode "end=$END" \
+  --data-urlencode 'limit=5'
 ```
 
 ### Restore the service
 
-Stop Loki:
+Stop if the rollback directory already exists. Run each command successfully before proceeding to the next:
 
 ```bash
-sudo systemctl stop loki
-```
-
-Preserve the current data:
-
-```bash
-sudo mv /tmp/loki /tmp/loki-before-restore
-```
-
-Create a new directory:
-
-```bash
-sudo install -d -o loki -g nogroup -m 0755 /tmp/loki
-```
-
-Copy the restored backup:
-
-```bash
-sudo cp -a /home/backup/restore/loki-test/. /tmp/loki/
-sudo chown -R loki:nogroup /tmp/loki
-```
-
-Start Loki:
-
-```bash
-sudo systemctl start loki
+test ! -e /tmp/loki-before-restore
+systemctl stop loki
+mv /tmp/loki /tmp/loki-before-restore
+install -d -o loki -g nogroup -m 0755 /tmp/loki
+cp -a "$DIR/." /tmp/loki/
+chown -R loki:nogroup /tmp/loki
+systemctl start loki
 ```
 
 ### Verify recovery
 
-Check service status:
-
 ```bash
-sudo systemctl is-active loki
+systemctl is-active loki
+curl -fsS --retry 30 --retry-delay 3 http://localhost:3100/ready
+curl -sS -i http://localhost:3100/ready
+curl -fsS http://localhost:3100/loki/api/v1/labels
+curl -fsSG http://localhost:3100/loki/api/v1/query_range \
+  --data-urlencode 'query={job="syslog"}' \
+  --data-urlencode "start=$START" --data-urlencode "end=$END" \
+  --data-urlencode 'limit=5'
 ```
 
-Check readiness:
+Temporary HTTP 503 responses during startup are possible. The final readiness response must be HTTP 200 with `ready`. If readiness continues failing, inspect `journalctl -u loki -n 40 --no-pager` and roll back if necessary. The historical query must return actual log entries; inspect labels and the selected time range if it is empty.
+
+### Return original data after a test, or roll back a failed restore
+
+Keep recovered data active for an actual incident recovery. For a test, preserve recent logs by returning the original data. If recovery fails, use the same procedure, provided the original directory was successfully preserved.
 
 ```bash
-curl -i http://localhost:3100/ready
-```
-
-Loki may initially return HTTP 503 while its ingester initializes.
-
-The expected final response is HTTP 200 with `ready`.
-
-Check available log labels:
-
-```bash
+test -d /tmp/loki-before-restore
+test ! -e /tmp/loki-restoration-test
+systemctl stop loki
+mv /tmp/loki /tmp/loki-restoration-test
+mv /tmp/loki-before-restore /tmp/loki
+systemctl start loki
+systemctl is-active loki
+curl -fsS --retry 30 --retry-delay 3 http://localhost:3100/ready
 curl -fsS http://localhost:3100/loki/api/v1/labels
 ```
 
-Query historical logs using the Loki API or Grafana.
-
-For a meaningful restoration test, query logs with timestamps preceding the backup.
-
-### Rollback
-
-If restoration fails:
+If the replacement data directory was never created, skip moving it and return the original directly. Once the original service is verified healthy, remove only the temporary test copies:
 
 ```bash
-sudo systemctl stop loki
-
-sudo mv /tmp/loki /tmp/loki-failed-restore
-
-sudo mv /tmp/loki-before-restore /tmp/loki
-
-sudo systemctl start loki
+rm -rf -- /tmp/loki-restoration-test "$DIR"
 ```
 
-Verify readiness again.
+## 4. Restoration test results
 
-## 4. Restoration Test Results
+Manual restoration tests were completed on December 9 and repeated on December 14, 2026 (UTC), against the three-VM infrastructure.
 
-Manual restoration tests were completed on December 9, 2026.
-
-| Service | Verification | Result |
+| Service | December 14 verification | Result |
 |---|---|---|
-| MySQL | SQL import and table verification | Passed |
-| Prometheus | TSDB restoration and historical metrics | Passed |
-| Loki | Service restoration and historical log query | Passed |
+| MySQL | Latest remote dump imported into isolated database; 9 records restored; production database remained operational | Passed |
+| Prometheus | Historical `count(up)` at 2026-12-12 19:00 UTC changed from empty to 21 series after restoration | Passed |
+| Loki | Historical syslog query for 2026-12-12 18:00–19:00 UTC changed from empty to 5 returned entries; readiness eventually HTTP 200 | Passed |
 
-All three services were returned to their original working state after testing.
+Original Prometheus and Loki data were returned after the tests. The MySQL test database was removed on the primary and replica. Both MySQL services were active, Agama returned HTTP 200 through the VIP, and Prometheus `sum(up)` returned 21 after the tests. Test data directories were cleaned up.
 
-## 5. Important Notes
+The MySQL production checksum changed during testing, but both servers had matching checksums and row counts afterwards. The test did not intentionally overwrite the production database. Full production database loss recovery was not simulated in this test.
 
-- Do not delete existing production data before confirming that a backup is usable.
-- Use separate restore directories for testing.
-- Preserve rollback directories until recovery is verified.
-- Duplicity uses `--no-encryption` in the current implementation.
-- Restoration commands should run on the appropriate VM.
-- Local paths under `/tmp` may be removed by system cleanup or reboot.
-- Use Ansible to restore service configurations where possible.
+## 5. Important notes
+
+- Never delete live data before confirming a usable backup and preserving the original data where possible.
+- Duplicity backup recovery points depend on the available backup chains; use `collection-status` to inspect them.
+- Use fresh download directories and check that rollback paths are not already occupied.
+- Do not reboot while relying on rollback directories under `/tmp`; system cleanup can remove them.
+- During a live Prometheus or Loki restoration, monitoring or log ingestion may be interrupted.
 - Automated periodic restoration testing has not been configured or verified.
