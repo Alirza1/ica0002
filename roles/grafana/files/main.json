@@ -2477,10 +2477,10 @@
               "transformations": []
             }
           },
-          "description": "2xx/3xx responses among recorded public Agama HTTP responses; no traffic = NO DATA. No numerical availability SLO specified in current docs.",
+          "description": "SLO >=99%. Percentage of recorded Agama HTTP responses with 2xx or 3xx status codes. Available log history only. No traffic = NO DATA.",
           "id": 2,
           "links": [],
-          "title": "Availability \u00b7 30d",
+          "title": "Agama Availability SLI · 30d",
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",
@@ -2509,8 +2509,12 @@
                     "mode": "absolute",
                     "steps": [
                       {
-                        "color": "gray",
+                        "color": "red",
                         "value": null
+                      },
+                      {
+                        "color": "green",
+                        "value": 99
                       }
                     ]
                   },
@@ -2519,7 +2523,7 @@
                   },
                   "noValue": "NO DATA",
                   "unit": "percent",
-                  "decimals": 1,
+                  "decimals": 2,
                   "min": 0,
                   "max": 100
                 },
@@ -2563,10 +2567,10 @@
               "transformations": []
             }
           },
-          "description": "Target >=95%. HAProxy %Tr is server response time, not total client request completion. Negative timings count as unsuccessful. Available log history only.",
+          "description": "SLO >=95%. Percentage of recorded requests with HAProxy server response time between 0 and 500 ms. Negative timings count as unsuccessful. Available log history only.",
           "id": 3,
           "links": [],
-          "title": "Response \u2264500ms \u00b7 30d",
+          "title": "Agama Latency SLI · 30d",
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",
@@ -2653,10 +2657,10 @@
               "transformations": []
             }
           },
-          "description": "Target >=99%. Excludes exporter stats logs; no traffic = NO DATA.",
+          "description": "SLO >=99%. Percentage of recorded Agama HTTP responses without HTTP 5xx errors. No traffic = NO DATA.",
           "id": 29,
           "links": [],
-          "title": "Non-5xx \u00b7 30d",
+          "title": "Agama Reliability SLI · 30d",
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",
@@ -2743,10 +2747,10 @@
               "transformations": []
             }
           },
-          "description": "Diagnostic mean HAProxy %Tr, not a latency SLI.",
+          "description": "Diagnostic mean HAProxy server response time in milliseconds. Not a latency SLO compliance indicator.",
           "id": 30,
           "links": [],
-          "title": "Mean response \u00b7 10m",
+          "title": "Agama Mean Latency · 10m",
           "vizConfig": {
             "kind": "VizConfig",
             "group": "stat",

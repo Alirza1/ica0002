@@ -1,111 +1,84 @@
 # Agama SLI and SLO Documentation
 
-This document describes important user journeys for the Agama application and defines Service Level Indicators (SLIs) and Service Level Objectives (SLOs) for availability and latency.
+This document defines the service level indicators (SLIs) and service level objectives (SLOs) for Agama. The Grafana Main dashboard implements the indicators using HAProxy request logs stored in Loki.
+
+## Measurement source
+
+Agama requests enter the HAProxy `agama` frontend on port 88. Both HAProxy instances use the log format `%ST %Tr`, where `%ST` is the HTTP response status and `%Tr` is the server response time in milliseconds, measured until response headers are received. Alloy collects these logs and sends them to Loki with `job="agama"` and `service="haproxy"`.
+
+A valid recorded event is a log line containing an HTTP status from 100 to 599 followed by an integer timing value. Monitoring endpoints and HAProxy statistics logs are excluded by the log selector and format filter. Requests through other paths are not included.
+
+All three compliance indicators use a rolling 30-day window and report percentages. If there are no valid recorded events, the result is NO DATA, not 100%. A zero successful-event count with a nonzero denominator produces 0%.
 
 ## User Journey 1: Open the main Agama page
 
-User Journey:
+A user opens Agama to view the application and its existing items.
 
-A user opens the main Agama page to view the application and the list of existing items.
+**SLI type:** Availability.
 
-SLI Type:
+**Specification:** The proportion of recorded Agama HTTP responses with a 2xx or 3xx status. The implementation measures the whole Agama frontend, not only the main page, because the logs do not include request paths.
 
-Availability
+**SLO:** At least 99% over a rolling 30-day window.
 
-SLI Specification:
+**Grafana panel:** Agama Availability SLI · 30d
 
-An event is an HTTP request to the main Agama page.
+```logql
+100 * ((sum(count_over_time({job="agama",service="haproxy"} |~ `^[23][0-9]{2} -?[0-9]+$` [30d]))) or vector(0)) / (sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-5][0-9]{2} -?[0-9]+$` [30d])) > 0)
+```
 
-A successful event is a valid request that returns an HTTP 2xx or 3xx status code.
-
-Requests to monitoring services such as Prometheus and Grafana are not counted as valid Agama events.
-
-The availability SLI is calculated as:
-
-`successful valid requests / all valid requests`
-
-SLI Implementations:
-
-HAProxy request logs are collected and stored in Loki.
-
-The Grafana Main dashboard uses a LogQL query to calculate average request latency from these logs.
-
-The current latency panel measures average request latency. It does not directly calculate the percentage of requests completed within 500 ms.
-
-To verify the defined 95% latency SLO, an additional LogQL query must calculate the proportion of valid requests whose latency is below 500 ms.
-
-SLO:
-
-At least 95% of valid Agama requests should complete within 500 ms during a 30-day measurement window.
-
-Status: Defined objective. Full SLO compliance monitoring is not yet implemented.
-
----
+Thresholds: red below 99%; green at or above 99%.
 
 ## User Journey 2: Use the Agama application
 
-User Journey:
+A user views, adds or updates an item and expects a timely response.
 
-A user opens the Agama application and performs normal actions such as viewing, adding, or updating an item.
+**SLI type:** Latency.
 
-SLI Type:
+**Specification:** The proportion of valid recorded events whose HAProxy server response time is between 0 and 500 ms inclusive. Negative timings remain in the denominator but are not successful events. HTTP error responses can meet the latency criterion independently of their status.
 
-Latency
+**SLO:** At least 95% over a rolling 30-day window.
 
-SLI Specification:
+**Grafana panel:** Agama Latency SLI · 30d
 
-An event is a valid HTTP request handled by the Agama application.
+```logql
+100 * ((sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-5][0-9]{2} ([0-9]{1,2}|[1-4][0-9]{2}|500)$` [30d]))) or vector(0)) / (sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-5][0-9]{2} -?[0-9]+$` [30d])) > 0)
+```
 
-A successful event is a request that completes within 500 ms.
+Thresholds: red below 95%; green at or above 95%.
 
-Only valid Agama requests are included. Requests to Prometheus, Grafana, and other monitoring endpoints are excluded.
+## Additional SLI: Reliability / Error rate
 
-The latency SLI is calculated as:
+A user interacts with Agama and expects requests to complete without server errors.
 
-`valid requests completed within 500 ms / all valid requests`
+**Specification:** The proportion of valid recorded events with HTTP status 100–499 (no HTTP 5xx response). Client errors are included in the non-5xx numerator but not in the availability numerator.
 
-SLI Implementations:
+**SLO:** At least 99% over a rolling 30-day window.
 
-Nginx is configured with a separate access log for Agama requests.
+**Grafana panel:** Agama Reliability SLI · 30d
 
-The log records the request status and request processing time.
+```logql
+100 * ((sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-4][0-9]{2} -?[0-9]+$` [30d]))) or vector(0)) / (sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-5][0-9]{2} -?[0-9]+$` [30d])) > 0)
+```
 
-Alloy reads this log and sends it to Loki.
+Thresholds: red below 99%; green at or above 99%.
 
-Grafana uses LogQL queries to calculate the average request latency and the proportion of requests that meet the latency target.
+## Diagnostic metric: Mean latency
 
-SLO:
+**Grafana panel:** Agama Mean Latency · 10m
 
-At least 95% of valid Agama requests should complete within 500 ms during a 30-day measurement window.
+The arithmetic mean of nonnegative HAProxy server response times over the last 10 minutes, in milliseconds. This is informational and has no SLO compliance threshold.
 
----
+```logql
+sum(sum_over_time({job="agama",service="haproxy"} | regexp `^[1-5][0-9]{2} (?P<latency>[0-9]+)$` | unwrap latency | __error__="" [10m])) / sum(count_over_time({job="agama",service="haproxy"} |~ `^[1-5][0-9]{2} [0-9]+$` [10m]))
+```
 
-## Additional SLI: Error rate
+## Implementation status and limitations
 
-User Journey:
+All four queries are implemented in `roles/grafana/files/main.json`. The HAProxy frontend log format is configured in the HAProxy role and log collection in the Alloy configuration.
 
-A user interacts with the Agama application and expects requests to complete without server errors.
+- Availability is based on recorded HTTP responses, not continuous external uptime. Connection failures before HAProxy receives a request, unrecorded requests and status codes outside 100–599 are excluded.
+- `%Tr` measures server response time, not complete end-to-end client latency or full response download time.
+- The 30-day queries use only retained and collected logs. VM recreation, log loss or monitoring downtime can reduce actual coverage. A green panel does not prove a full 30 days of compliance.
+- Mean latency does not establish the percentage of requests meeting the 500 ms target.
 
-SLI Type:
-
-Reliability / Error rate
-
-SLI Specification:
-
-An event is a valid request to Agama.
-
-A successful event is a request that does not return an HTTP 5xx response.
-
-The SLI is calculated as:
-
-`requests without 5xx responses / all valid requests`
-
-SLI Implementations:
-
-HTTP response codes are recorded in the dedicated Nginx Agama access log.
-
-The log is collected by Alloy, stored in Loki, and queried in Grafana.
-
-SLO:
-
-At least 99% of valid Agama requests should complete without an HTTP 5xx response during a 30-day measurement window.
+During the December 14, 2026 failure tests, stopping the primary MySQL server produced an HTTP 500 response and the availability and non-5xx indicators decreased. After recovery, Agama returned HTTP 200 again. The updated dashboard displayed availability and reliability of 99.73%, latency compliance of 100.00%, and mean server response time of 49.1 ms in the observed screenshot. These are point-in-time results over available data, not a full-period compliance report.
