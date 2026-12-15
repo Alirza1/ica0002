@@ -120,6 +120,28 @@
   when: inventory_hostname == dns_primary
   no_log: true
 
+- name: Create MySQL DNS CNAME records
+  community.general.nsupdate:
+    server: "localhost"
+    key_name: "nsupdate.key"
+    key_secret: "{{ dns_update_secret }}"
+    key_algorithm: "hmac-sha256"
+    zone: "{{ startup_name }}"
+    record: "{{ item.alias }}"
+    type: CNAME
+    value: "{{ item.target }}.{{ startup_name }}."
+    ttl: 3600
+    state: present
+  loop:
+    - alias: mysql
+      target: "{{ mysql_host }}"
+    - alias: mysql-1
+      target: "{{ groups['db_servers'][0] }}"
+    - alias: mysql-2
+      target: "{{ groups['db_servers'][1] }}"
+  when: inventory_hostname == dns_primary
+  no_log: true
+
 - name: Create VM DNS PTR records
   community.general.nsupdate:
     server: "localhost"

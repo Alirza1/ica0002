@@ -24,7 +24,7 @@ backend agama_backend
     balance roundrobin
 {% for server in groups['web_servers'] %}
 {% for number in range(1, agama_container_count | int + 1) %}
-    server {{ server }}-agama-{{ number }} {{ server }}.nexora.io:{{ agama_base_port + number - 1 }} check
+    server {{ server }}-agama-{{ number }} www-{{ groups['web_servers'].index(server) + 1 }}.{{ startup_name }}:{{ agama_base_port + number - 1 }} check
 {% endfor %}
 {% endfor %}
 

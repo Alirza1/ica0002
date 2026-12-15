@@ -75,8 +75,9 @@
     owner: prometheus
     group: prometheus
     mode: '0400'
+  notify: Restart MySQL exporter
   no_log: true
-
+  diff: false
 
 - name: Configure MySQL exporter defaults
   ansible.builtin.template:

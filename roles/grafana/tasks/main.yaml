@@ -62,7 +62,7 @@
       - /opt/grafana:/etc/grafana
     log_driver: grafana/loki-docker-driver
     log_options:
-      loki-url: "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+      loki-url: "http://loki.{{ startup_name }}:3100/loki/api/v1/push"
       labels: "service"
     labels:
       service: grafana

@@ -31,10 +31,10 @@
     published_ports:
       - "{{ agama_base_port + item - 1 }}:8000"
     env:
-      AGAMA_DATABASE_URI: "mysql+pymysql://{{ mysql_user }}:{{ mysql_password }}@{{ mysql_host }}/{{ mysql_database }}"
+      AGAMA_DATABASE_URI: "mysql+pymysql://{{ mysql_user }}:{{ mysql_password }}@{{ mysql_service_host }}/{{ mysql_database }}"
     log_driver: grafana/loki-docker-driver
     log_options:
-      loki-url: "http://{{ groups['loki_servers'][0] }}:3100/loki/api/v1/push"
+      loki-url: "http://loki.{{ startup_name }}:3100/loki/api/v1/push"
       labels: "service"
     labels:
       service: agama

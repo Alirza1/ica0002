@@ -17,15 +17,17 @@ scrape_configs:
 
   - job_name: 'mysql'
     static_configs:
-      - targets:
 {% for host in groups['db_servers'] %}
-          - '{{ host }}:9104'
+      - targets: ['mysql-{{ groups['db_servers'].index(host) + 1 }}.{{ startup_name }}:9104']
+        labels:
+          instance: '{{ host }}:9104'
 {% endfor %}
   - job_name: 'bind'
     static_configs:
-      - targets:
 {% for host in groups['dns_servers'] %}
-          - '{{ host }}:9119'
+      - targets: ['ns-{{ 3 if host == dns_primary else (groups['dns_servers'] | reject('eq', dns_primary) | list).index(host) + 1 }}.{{ startup_name }}:9119']
+        labels:
+          instance: '{{ host }}:9119'
 {% endfor %}
   
   - job_name: 'backup'
@@ -56,21 +58,24 @@ scrape_configs:
 
   - job_name: 'loki'
     static_configs:
-      - targets:
 {% for host in groups['loki_servers'] %}
-          - '{{ host }}:3100'
+      - targets: ['loki.{{ startup_name }}:3100']
+        labels:
+          instance: '{{ host }}:3100'
 {% endfor %}
 
   - job_name: 'haproxy'
     static_configs:
-      - targets:
 {% for host in groups['web_servers'] %}
-          - '{{ host }}:9101'
+      - targets: ['www-{{ groups['web_servers'].index(host) + 1 }}.{{ startup_name }}:9101']
+        labels:
+          instance: '{{ host }}:9101'
 {% endfor %}
 
   - job_name: 'keepalived'
     static_configs:
-      - targets:
 {% for host in groups['web_servers'] %}
-          - '{{ host }}:9165'
+      - targets: ['www-{{ groups['web_servers'].index(host) + 1 }}.{{ startup_name }}:9165']
+        labels:
+          instance: '{{ host }}:9165'
 {% endfor %}
