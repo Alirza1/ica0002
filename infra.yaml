@@ -38,10 +38,6 @@
         - mx
         - mysql
 
-- ansible.builtin.import_playbook: mysql-replication-bootstrap.yaml
-  tags:
-    - mx
-    - mysql
 
 - name: Web servers
   hosts: web_servers

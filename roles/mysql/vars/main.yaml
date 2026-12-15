@@ -1,0 +1,2 @@
+snapshot_remote: /root/agama-bootstrap.sql
+snapshot_local: /tmp/ica0002-mysql-bootstrap/agama-bootstrap.sql

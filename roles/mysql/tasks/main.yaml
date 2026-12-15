@@ -178,3 +178,6 @@
     mode: '0755'
   become: true
   when: inventory_hostname == mysql_backup_host
+
+- name: Initialize MySQL replication safely
+  ansible.builtin.import_tasks: replication.yaml
