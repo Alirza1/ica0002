@@ -227,7 +227,7 @@ systemctl start prometheus
 
 ```bash
 systemctl is-active prometheus
-curl -fsS http://localhost:9090/prometheus/-/ready
+curl -fsS --retry 30 --retry-delay 2 --retry-connrefused http://localhost:9090/prometheus/-/ready
 curl -fsSG http://localhost:9090/prometheus/api/v1/query \
   --data-urlencode 'query=count(up)' --data-urlencode "time=$QUERY_TIME" | \
   python3 -c 'import json,sys; d=json.load(sys.stdin); r=d["data"]["result"]; assert d["status"]=="success" and r and float(r[0]["value"][1])>0, "No historical series"; print("PASS: historical series restored:",r[0]["value"][1])'
@@ -250,7 +250,7 @@ fi
 mv /var/lib/prometheus/metrics2-before-restore /var/lib/prometheus/metrics2
 systemctl start prometheus
 systemctl is-active prometheus
-curl -fsS http://localhost:9090/prometheus/-/ready
+curl -fsS --retry 30 --retry-delay 2 --retry-connrefused http://localhost:9090/prometheus/-/ready
 curl -fsSG http://localhost:9090/prometheus/api/v1/query --data-urlencode 'query=sum(up)'
 ```
 
@@ -324,7 +324,7 @@ systemctl start loki
 
 ```bash
 systemctl is-active loki
-curl -fsS --retry 30 --retry-delay 3 http://localhost:3100/ready
+curl -fsS --retry 30 --retry-delay 3 --retry-connrefused http://localhost:3100/ready
 curl -sS -i http://localhost:3100/ready
 curl -fsS http://localhost:3100/loki/api/v1/labels
 curl -fsSG http://localhost:3100/loki/api/v1/query_range \
@@ -351,7 +351,7 @@ fi
 mv /tmp/loki-before-restore /tmp/loki
 systemctl start loki
 systemctl is-active loki
-curl -fsS --retry 30 --retry-delay 3 http://localhost:3100/ready
+curl -fsS --retry 30 --retry-delay 3 --retry-connrefused http://localhost:3100/ready
 curl -fsS http://localhost:3100/loki/api/v1/labels
 ```
 
