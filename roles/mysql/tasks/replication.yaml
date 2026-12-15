@@ -1,22 +1,18 @@
 - name: Check existing replication configuration
-  ansible.builtin.command:
-    argv:
-      - mysql
-      - -e
-      - SHOW REPLICA STATUS\G
+  community.mysql.mysql_replication:
+    mode: getreplica
+    login_unix_socket: /var/run/mysqld/mysqld.sock
   register: replica_status
-  changed_when: false
   retries: 18
   delay: 5
   until: >-
-    replica_status.rc == 0 and
+    replica_status is succeeded and
     (
-      (replica_status.stdout | trim | length == 0)
+      not replica_status.Is_Replica
       or
       (
-        'Replica_IO_Running: Yes' in replica_status.stdout
-        and
-        'Replica_SQL_Running: Yes' in replica_status.stdout
+        replica_status.Replica_IO_Running == 'Yes'
+        and replica_status.Replica_SQL_Running == 'Yes'
       )
     )
   when: inventory_hostname != mysql_host
@@ -24,48 +20,46 @@
 - name: Refuse to overwrite an unhealthy configured replica
   ansible.builtin.assert:
     that:
-      - "'Replica_IO_Running: Yes' in replica_status.stdout"
-      - "'Replica_SQL_Running: Yes' in replica_status.stdout"
+      - "replica_status.Replica_IO_Running == 'Yes'"
+      - "replica_status.Replica_SQL_Running == 'Yes'"
     fail_msg: >-
       Replication is configured but unhealthy.
       Manual investigation is required.
   when:
     - inventory_hostname != mysql_host
-    - replica_status.stdout | length > 0
+    - replica_status.Is_Replica
 
 
 - name: Check existing application tables on unconfigured replica
-  ansible.builtin.command:
-    argv:
-      - mysql
-      - -NBe
-      - >-
-        SELECT COUNT(*) FROM information_schema.tables
-        WHERE table_schema = '{{ mysql_database }}'
-        AND table_type = 'BASE TABLE'
+  community.mysql.mysql_query:
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    query: >-
+      SELECT COUNT(*) AS table_count
+      FROM information_schema.tables
+      WHERE table_schema = '{{ mysql_database }}'
+      AND table_type = 'BASE TABLE'
   register: existing_tables
-  changed_when: false
   when:
     - inventory_hostname != mysql_host
-    - replica_status.stdout | length == 0
+    - not replica_status.Is_Replica
 
 - name: Protect existing replica data
   ansible.builtin.assert:
     that:
-      - existing_tables.stdout | int == 0
+      - existing_tables.query_result[0][0].table_count | int == 0
     fail_msg: >-
       Replica contains application tables but replication is
       not configured. Refusing automatic initialization
       to protect existing data.
   when:
     - inventory_hostname != mysql_host
-    - replica_status.stdout | length == 0
+    - not replica_status.Is_Replica
 
 
 - name: Bootstrap an unconfigured replica
   when:
     - inventory_hostname != mysql_host
-    - replica_status.stdout | length == 0
+    - not replica_status.Is_Replica
   block:
     - name: Create protected temporary directory on controller
       ansible.builtin.file:
@@ -106,24 +100,19 @@
       no_log: true
 
     - name: Read snapshot binary-log coordinates
-      ansible.builtin.command:
-        argv:
-          - grep
-          - -m
-          - "1"
-          - "CHANGE MASTER TO"
-          - "{{ snapshot_remote }}"
+      ansible.builtin.slurp:
+        src: "{{ snapshot_remote }}"
       delegate_to: "{{ mysql_host }}"
       register: snapshot_coordinates
-      changed_when: false
+      no_log: true
 
     - name: Extract snapshot coordinates
       ansible.builtin.set_fact:
         snapshot_log_file: >-
-          {{ snapshot_coordinates.stdout |
+          {{ snapshot_coordinates.content | b64decode |
              regex_findall("MASTER_LOG_FILE='([^']+)'") | first }}
         snapshot_log_position: >-
-          {{ snapshot_coordinates.stdout |
+          {{ snapshot_coordinates.content | b64decode |
              regex_findall('MASTER_LOG_POS=([0-9]+)') | first | int }}
 
     - name: Copy snapshot to replica
@@ -177,18 +166,17 @@
       delegate_to: "{{ mysql_host }}"
 
 - name: Verify final replica status
-  ansible.builtin.command:
-    argv:
-      - mysql
-      - -e
-      - SHOW REPLICA STATUS\G
+  community.mysql.mysql_replication:
+    mode: getreplica
+    login_unix_socket: /var/run/mysqld/mysqld.sock
   register: final_status
-  changed_when: false
   retries: 10
   delay: 3
   until: >-
-    'Replica_IO_Running: Yes' in final_status.stdout
-    and 'Replica_SQL_Running: Yes' in final_status.stdout
+    final_status is succeeded and
+    final_status.Is_Replica and
+    final_status.Replica_IO_Running == 'Yes' and
+    final_status.Replica_SQL_Running == 'Yes'
   when: inventory_hostname != mysql_host
 
 - name: Report successful replication
