@@ -38,6 +38,8 @@
     group: root
     mode: '0600'
   notify: Restart Keepalived
+  no_log: true
+  diff: false
 
 - name: Install Keepalived VIP route service
   ansible.builtin.template:
