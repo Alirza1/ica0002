@@ -82,11 +82,10 @@
 - name: Verify Grafana administrator credentials
   ansible.builtin.uri:
     url: "http://localhost:{{ grafana_port }}/grafana/api/user"
-    user: admin
+    user: Alirza1
     password: "{{ grafana_admin_password | trim }}"
     force_basic_auth: true
     status_code: 200
-  changed_when: false
   no_log: true
 
 - name: Create Grafana DNS CNAME

@@ -81,7 +81,7 @@
   ansible.builtin.uri:
     url: http://localhost:3000/api/admin/users
     method: POST
-    user: admin
+    user: Alirza1
     password: "{{ grafana_admin_password | trim }}"
     force_basic_auth: true
     body_format: json
@@ -100,7 +100,7 @@
   ansible.builtin.uri:
     url: http://localhost:3000/api/orgs/1/users
     method: POST
-    user: admin
+    user: Alirza1
     password: "{{ grafana_admin_password | trim }}"
     force_basic_auth: true
     body_format: json
