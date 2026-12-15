@@ -2,7 +2,7 @@
 - [x] Backup cron schedule matches with docs/backup_sla.md
 - [x] docs/backup_sla.md and docs/backup_restore.md cover the 3-VM setup
 - [ ] Backups are restorable following docs/backup_restore.md word for word
-- [ ] Last scheduled backup has succeeded for every service (MySQL, Prometheus, Loki), corresponding metrics are shown in Grafana
+- [x] Last scheduled backup has succeeded for every service (MySQL, Prometheus, Loki), corresponding metrics are shown in Grafana
 - [x] SLI dashboard matches with docs/slo.md
 - [x] Stopped HAProxy/Docker/Keepalived service on VM-1 or VM-2 doesn't affect Agama availability
 - [x] Agama works with only single Agama container running on VM-1 or VM-2
